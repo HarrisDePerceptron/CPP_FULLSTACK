@@ -565,25 +565,25 @@ class BaseDao {
     static auto collect(FindQuery&,
                         detail::DaoTupleLess<first, second>& predicate);
 
-    template <auto member, typename Dao>
+    template <auto member, typename TargetDao>
     static auto collect(FindQuery& query,
-                        detail::ForeignSelection<member, Dao>);
+                        detail::ForeignSelection<member, TargetDao>);
 
     static auto foreign_selection(const auto&) { return std::tuple{}; }
 
-    template <auto member, typename Dao>
+    template <auto member, typename TargetDao>
     static auto
-    foreign_selection(detail::ForeignSelection<member, Dao> selection) {
+    foreign_selection(detail::ForeignSelection<member, TargetDao> selection) {
         return std::tuple{selection};
     }
 
     drogon::Task<std::map<Id, Record>>
     read_foreign_batch(TransactionScope tx, const std::set<Id>& keys) const;
 
-    template <auto member, typename Dao>
+    template <auto member, typename TargetDao>
     static drogon::Task<>
     load_foreign_page(TransactionScope tx, std::vector<Record>& records,
-                      detail::ForeignSelection<member, Dao> selection);
+                      detail::ForeignSelection<member, TargetDao> selection);
 
     template <typename... Modifiers>
     drogon::Task<PagedResult<Record>>

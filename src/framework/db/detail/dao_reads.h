@@ -164,9 +164,9 @@ auto BaseDao<Record, Derived, options>::collect(
 }
 
 template <typename Record, typename Derived, DaoOptions options>
-template <auto member, typename Dao>
+template <auto member, typename TargetDao>
 auto BaseDao<Record, Derived, options>::collect(
-    FindQuery& query, detail::ForeignSelection<member, Dao>) -> auto {
+    FindQuery& query, detail::ForeignSelection<member, TargetDao>) -> auto {
     query.selected.push_back(glz::get_name<member>());
     return std::tuple{};
 }
@@ -200,11 +200,11 @@ auto BaseDao<Record, Derived, options>::read_foreign_batch(
 }
 
 template <typename Record, typename Derived, DaoOptions options>
-template <auto member, typename Dao>
+template <auto member, typename TargetDao>
 auto BaseDao<Record, Derived, options>::load_foreign_page(
     TransactionScope tx, std::vector<Record>& records,
-    detail::ForeignSelection<member, Dao> selection) -> drogon::Task<> {
-    using TargetId = typename Dao::RecordType::Id;
+    detail::ForeignSelection<member, TargetDao> selection) -> drogon::Task<> {
+    using TargetId = typename TargetDao::RecordType::Id;
     std::set<TargetId> keys;
     for (auto& record : records) {
         const std::optional<TargetId> key(

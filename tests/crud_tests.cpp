@@ -268,6 +268,12 @@ Json::Value check_reply(const drogon::HttpResponsePtr& response, int status,
     return json["data"];
 }
 
+std::shared_ptr<WidgetService> make_widget_service() {
+    auto database = drogon::sync_wait(open_sqlite_database(":memory:"));
+    return std::make_shared<WidgetService>(
+        drogon::sync_wait(WidgetDao::init(database)));
+}
+
 class CrudServer {
   public:
     CrudServer() : port_(free_port()) {
@@ -343,9 +349,7 @@ class CrudServer {
 
   private:
     template <RoutePath Widgets, RoutePath Readonly> void mount_widgets() {
-        auto database = drogon::sync_wait(open_sqlite_database(":memory:"));
-        auto service = std::make_shared<WidgetService>(
-            drogon::sync_wait(WidgetDao::init(database)));
+        auto service = make_widget_service();
         auto router = std::make_shared<WidgetRouter>(service);
         auto extra = runtime_->routes<Widgets>().template get<"/{1}/history">(
             bound_history);

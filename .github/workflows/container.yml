@@ -1,0 +1,147 @@
+name: Container CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify linux/${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+      - name: Build the runtime image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: .
+          platform: linux/${{ matrix.arch }}
+          target: runtime
+          load: true
+          tags: cpp-fullstack:ci-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=cpp-fullstack-${{ matrix.arch }}
+          cache-to: type=gha,scope=cpp-fullstack-${{ matrix.arch }},mode=max,ignore-error=true
+      - name: Run Catch2
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: .
+          platform: linux/${{ matrix.arch }}
+          target: test
+          outputs: type=cacheonly
+          no-cache-filters: test
+      - name: Check runtime size and smoke test Compose
+        env:
+          APP_IMAGE: cpp-fullstack:ci-${{ matrix.arch }}
+        run: |
+          size=$(docker image inspect "$APP_IMAGE" --format '{{.Size}}')
+          echo "Runtime image for ${{ matrix.arch }} is $size bytes" >> "$GITHUB_STEP_SUMMARY"
+          if (( size > 150 * 1024 * 1024 )); then
+            echo "::error::Runtime image exceeds the 150 MiB budget"
+            exit 1
+          fi
+          bash scripts/smoke_container.sh
+      - name: Export the verified image
+        if: github.event_name == 'push'
+        run: docker image save "cpp-fullstack:ci-${{ matrix.arch }}" | gzip -1 > image.tar.gz
+      - name: Upload the verified image
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: image.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Publish to GitHub Container Registry
+    if: github.event_name == 'push'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: image-*
+          path: images
+      - name: Push verified images and assemble the manifest
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          registry_digest() {
+            local digest
+            digest=$(docker buildx imagetools inspect "$1" | awk '$1 == "Digest:" && !seen++ { print $2 }')
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+            printf '%s\n' "$digest"
+          }
+          platform_refs=()
+          for arch in amd64 arm64; do
+            docker image load --input "images/image-$arch/image.tar.gz"
+            source="cpp-fullstack:ci-$arch"
+            test "$(docker image inspect "$source" --format '{{.Os}}/{{.Architecture}}')" = "linux/$arch"
+            ref="$image:sha-$GITHUB_SHA-$arch"
+            docker tag "$source" "$ref"
+            docker push "$ref"
+            digest=$(registry_digest "$ref")
+            platform_refs+=("$image@$digest")
+          done
+          commit_ref="$image:sha-$GITHUB_SHA"
+          docker buildx imagetools create --tag "$commit_ref" "${platform_refs[@]}"
+          docker buildx imagetools inspect "$commit_ref" --raw |
+            jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]'
+          digest=$(registry_digest "$commit_ref")
+          digest_ref="$image@$digest"
+          echo "APP_IMAGE=$digest_ref" >> "$GITHUB_ENV"
+          echo "Published \`$digest_ref\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Pull and verify the published image
+        run: |
+          docker compose --env-file /dev/null pull
+          bash scripts/smoke_container.sh
+      - name: Update the branch or release tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            if [[ "$head" != "$GITHUB_SHA" ]]; then
+              echo "A newer commit is on main. Leaving the main tag unchanged."
+              exit 0
+            fi
+          fi
+          docker buildx imagetools create --tag "$image:$GITHUB_REF_NAME" "$APP_IMAGE"

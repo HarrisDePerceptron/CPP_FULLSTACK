@@ -1,0 +1,32 @@
+name: cpp-fullstack-dev
+
+services:
+  app:
+    build:
+      context: .
+      target: development
+      args:
+        DEV_UID: ${DEV_UID:-1000}
+        DEV_GID: ${DEV_GID:-1000}
+    init: true
+    stop_grace_period: 15s
+    ports:
+      - "127.0.0.1:${APP_DEV_PORT:-8081}:8080"
+    environment:
+      APP_SERVER: '{"bind_address":"0.0.0.0","state_directory":"/dev-state"}'
+    volumes:
+      - .:/work
+      - dev-build:/work/build
+      - dev-xmake:/work/.xmake
+      - dev-node:/work/node_modules
+      - dev-home:/dev-home
+      - dev-state:/dev-state
+      - dev-uploads:/work/public/uploads
+
+volumes:
+  dev-build:
+  dev-xmake:
+  dev-node:
+  dev-home:
+  dev-state:
+  dev-uploads:

@@ -49,6 +49,101 @@ xmake run app_tests '[config]'
 
 Other test tags include `[social]`, `[crud]`, `[http]`, `[upload]`, and `[content]`.
 
+## Run with Docker Compose
+
+From a checkout of the repository, start the local build or pull the GitHub
+Container Registry image. Use a recent Docker Engine with Buildx and Compose v2.
+
+```sh
+# Build and run from this checkout.
+docker compose up --build --wait
+
+# Or run the published image matching your machine.
+export APP_IMAGE=ghcr.io/harrisdeperceptron/cpp_fullstack:main
+docker compose pull
+docker compose up --no-build --wait
+```
+
+Open <http://127.0.0.1:8080>. Run `docker compose logs app` to find the demo
+username and password printed on first startup. The container generates a
+password unless you set both `APP_TEST_USER` and `APP_TEST_PASSWORD`. Set
+`APP_HOST_PORT` to use a different loopback port.
+
+Set `APP_JWT_SECRET` to a stable key generated with `openssl rand -hex 32` to keep
+sessions valid after recreation. Export these settings or place them in the
+ignored `.env` file next to `compose.yaml`. Compose passes them to the container
+at runtime.
+
+The `state` volume holds SQLite data and the `uploads` volume holds uploaded
+files. `docker compose down` preserves both. `docker compose down --volumes`
+permanently removes both volumes for this Compose project. For a consistent
+backup, stop the service and back up both volumes before upgrading.
+
+### Develop with Docker
+
+Run these commands from the checkout as your regular user.
+
+```sh
+export DEV_UID="$(id -u)" DEV_GID="$(id -g)"
+mkdir -p build .xmake node_modules public/uploads
+docker compose -f compose.dev.yaml up --build
+```
+
+Open <http://127.0.0.1:8081> and use the credentials from `config.json`.
+Set `APP_DEV_PORT` in your shell to change the host port. The container sets
+the server's bind address and private state directory through `APP_SERVER`.
+
+Edit in your host editor or open a shell with
+`docker compose -f compose.dev.yaml exec app bash`. Saving an input rebuilds
+the app, regenerates `public/demo.css`, and restarts the server after a
+successful build. Refresh the browser to see the changes. Build errors appear
+in the Compose logs while the previous executable keeps serving.
+Rerun the startup command after editing the Dockerfile, Compose file, or watcher.
+
+The first run installs build dependencies into Docker volumes. Xmake formats
+C++ and Tailwind writes its generated CSS back to the checkout with your UID
+and GID. Development has its own SQLite and upload volumes. Set
+`APP_JWT_SECRET` in the ignored `.env` file to keep sessions across rebuilds.
+Use `docker compose -f compose.dev.yaml down` to stop development and keep its
+data and build caches.
+
+### Container CI and releases
+
+GitHub Actions builds and tests on native Linux AMD64 and ARM64. Pull requests
+run the checks. Passing pushes to `main` and release tags such as `v1.0.0`
+publish to GitHub Container Registry. Each publish lists the multi-platform
+digest in the workflow summary. To pin a version or roll back, set `APP_IMAGE`
+to `ghcr.io/harrisdeperceptron/cpp_fullstack@sha256:<digest>`, then rerun the
+pull and start commands. Restore a compatible backup if a newer image changed
+the database schema.
+
+The first published package is private by default. A package administrator can
+make it public in its settings for anonymous pulls. For a private package, sign
+in with `docker login ghcr.io` using a GitHub token with package read access.
+GitHub Pages serves static files. Run the complete sample app in Docker.
+
+To verify the container locally, build the `test` stage to run Catch2, then
+run the Compose smoke test against the local runtime image. The smoke test
+uses `curl`, `jq`, and `openssl`.
+
+```sh
+docker buildx build --target test --output type=cacheonly .
+APP_IMAGE=cpp-fullstack:local docker compose build
+APP_IMAGE=cpp-fullstack:local bash scripts/smoke_container.sh
+```
+
+When changing C++ dependencies, regenerate the Xmake lock on both Linux
+architectures. Run the following from a native runner for each platform, using
+the updated lock from the first run as input to the second. Commit the result
+with the dependency changes.
+
+```sh
+lock_output=$(mktemp -d)
+docker buildx build --target dependency-lock --output "type=local,dest=$lock_output" .
+cp "$lock_output/xmake-requires.lock" xmake-requires.lock
+rm -r "$lock_output"
+```
+
 ## Built-in documentation
 
 Open `/docs` for the guide. Chapter sources live in `docs/` and use
