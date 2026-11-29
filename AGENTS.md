@@ -1,5 +1,11 @@
 # Repository Guidelines
 
+## Framework API Changes
+
+For application work, first inspect and use the existing framework APIs and extension points. Keep feature-specific wiring and behavior in the application layer whenever those APIs can support it.
+
+Before adding, removing, or changing a framework API or its caller-visible contract, tell the user what would change, why the existing API is insufficient, and which callers would be affected. Obtain the user's explicit permission before editing the framework API.
+
 ## Project Structure
 
 - `src/main.cpp` calls the inline `serve()` entry point in `src/app/server/server.h`. Keep startup and service wiring in that directory and HTTP handlers in its `routes/` subdirectory. Register access logging and exception handling as separate framework hooks.
