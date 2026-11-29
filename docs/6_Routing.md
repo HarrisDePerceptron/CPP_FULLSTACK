@@ -30,3 +30,22 @@ The handler receives the bound service handle, then the request, then the value 
 `get()`, `post()`, and the other verb methods return a registrar that includes the new route. Chain them to use the same prefix. Use `.merge()` to combine independent groups mounted on the same runtime, then call `.build()`.
 
 The compiler checks for clashes within a group or a merge. Startup checks for clashes across groups built separately. See [CRUD](/docs/7) for combining generated and custom endpoints.
+
+## Path matching
+
+Use an empty suffix to match the prefix itself, or `"/"` to match the
+trailing-slash form. Compile-time route paths accept letters, digits, hyphens,
+underscores, and tildes in literal segments. Use numbered placeholders such as
+`{1}` for whole path segments.
+
+Clash checks compare literal segments case-insensitively and apply per HTTP
+method. Drogon gives literal routes precedence over parameterized routes, so a
+literal match can return `405` even when an overlapping parameterized route
+handles that method.
+
+## Borrow dependencies
+
+Registered handlers retain copies of bound values and shared service handles.
+Use `std::ref` or `std::cref` to borrow objects that live through request
+handling. For example, bind the runtime with `routes.with(std::cref(runtime))`
+when a handler needs to [run blocking work](/docs/5#section-run-blocking-work).

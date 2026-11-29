@@ -15,6 +15,13 @@ Use `Auth<Role::member, Role::admin>()` to allow either role. Missing or invalid
 
 Inside a protected route, use `get_current_username(*request)` to read the verified identity.
 
+## Change account roles
+
+New and existing accounts default to `member`. Trusted code can replace a
+user's roles with `co_await user_dao.set_roles(user_id, {Role::member, Role::admin})`.
+Login signs the current roles into the JWT. Issued tokens retain their signed
+roles until they expire.
+
 ## Add callable middleware
 
 ```cpp
