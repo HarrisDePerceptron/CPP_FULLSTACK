@@ -1,6 +1,7 @@
 #pragma once
 
 #include "framework/db/database_backend.h"
+#include "crud_fields.h"
 
 #include <stdexcept>
 #include "framework/http/request_validation.h"
@@ -9,14 +10,16 @@ namespace APP_NAMESPACE {
 
 using CrudValidationError = RequestValidationError;
 
-template <typename Dao, typename Resource> class CrudService {
+template <typename Dao, typename... Options> class CrudService {
+    using PolicySelection = detail::CrudPolicyFor<Dao, Options...>;
+
   public:
-    using Policy = Resource;
+    using Policy = typename PolicySelection::Type;
     using Record = typename Dao::RecordType;
     using Id = typename Record::Id;
-    using Response = typename Resource::Response;
-    using Create = typename Resource::Create;
-    using Patch = typename Resource::Patch;
+    using Response = typename Policy::Response;
+    using Create = typename Policy::Create;
+    using Patch = typename Policy::Patch;
     using Filters = typename Dao::EqualityFilters;
 
     explicit CrudService(Dao dao) : dao_(std::move(dao)) {}
@@ -24,48 +27,53 @@ template <typename Dao, typename Resource> class CrudService {
 
     virtual drogon::Task<PagedResult<Response>> list(PageQuery page,
                                                      Filters filters) const {
-        auto rows = co_await dao_.find()
-                        .page(page)
-                        .matching(std::move(filters))
-                        .collect();
+        auto query = dao_.find().page(page).matching(std::move(filters));
+        auto rows = co_await [&] {
+            if constexpr (PolicySelection::reflected)
+                return std::move(query).select_all().collect();
+            else
+                return std::move(query).collect();
+        }();
         co_return std::move(rows).map(
-            [](const Record& row) { return Resource::to_response(row); });
+            [](const Record& row) { return Policy::to_response(row); });
     }
 
     virtual drogon::Task<std::optional<Response>> get(Id id) const {
         const auto row = co_await dao_.find_by_id(std::move(id)).collect();
         if (!row)
             co_return std::nullopt;
-        co_return Resource::to_response(*row);
+        co_return Policy::to_response(*row);
     }
 
     virtual drogon::Task<Response> create(Create input) const {
+        this->validate_create(input);
         std::optional<Response> result;
         co_await dao_.transaction([&](DaoTransaction& tx) -> drogon::Task<> {
-            const auto id = co_await dao_.create(
-                tx, Resource::make_record(std::move(input)));
+            const auto id =
+                co_await dao_.create(tx, Policy::make_record(std::move(input)));
             const auto row = co_await dao_.find_by_id(tx, id).collect();
             if (!row)
                 throw std::logic_error("Created row could not be read");
-            result.emplace(Resource::to_response(*row));
+            result.emplace(Policy::to_response(*row));
         });
         co_return std::move(result).value();
     }
 
     virtual drogon::Task<std::optional<Response>> patch(Id id,
                                                         Patch input) const {
+        this->validate_patch(input);
         std::optional<Response> result;
         co_await dao_.transaction([&](DaoTransaction& tx) -> drogon::Task<> {
             auto row = co_await dao_.find_by_id(tx, id).collect();
             if (!row)
                 co_return;
-            Resource::apply_patch(*row, std::move(input));
+            Policy::apply_patch(*row, std::move(input));
             if (!co_await dao_.update(tx, std::move(*row)))
                 throw std::logic_error("Patch target disappeared");
             const auto updated = co_await dao_.find_by_id(tx, id).collect();
             if (!updated)
                 throw std::logic_error("Updated row could not be read");
-            result.emplace(Resource::to_response(*updated));
+            result.emplace(Policy::to_response(*updated));
         });
         co_return result;
     }
@@ -75,6 +83,9 @@ template <typename Dao, typename Resource> class CrudService {
     }
 
   protected:
+    virtual void validate_create(Create&) const {}
+    virtual void validate_patch(Patch&) const {}
+
     const Dao& dao() const { return dao_; }
 
   private:

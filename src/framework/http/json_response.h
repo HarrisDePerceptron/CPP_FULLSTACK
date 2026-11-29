@@ -136,6 +136,9 @@ inline drogon::HttpResponsePtr api_error(const drogon::HttpRequest& request,
 inline drogon::HttpResponsePtr api_exception(const drogon::HttpRequest& request,
                                              const std::exception& error) {
     using namespace drogon;
+    if (dynamic_cast<const AuthenticationRequired*>(&error))
+        return api_error(request, k401Unauthorized, "UNAUTHORIZED",
+                         error.what());
     if (const auto* validation =
             dynamic_cast<const RequestValidationError*>(&error)) {
         return api_error(request, k400BadRequest, "VALIDATION_FAILED",

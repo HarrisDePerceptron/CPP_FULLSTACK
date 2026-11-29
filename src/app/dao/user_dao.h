@@ -10,10 +10,8 @@
 
 namespace APP_NAMESPACE {
 
-class UserDao final : public BaseDao<UserDao, UserRecord> {
+class UserDao final : public BaseDao<UserRecord, UserDao> {
   public:
-    static drogon::Task<UserDao> init(DatabaseBackendPtr database);
-
     drogon::Task<std::optional<UserRecord>>
     find_by_username(std::string username) const&;
     drogon::Task<std::optional<UserRecord>>
@@ -43,7 +41,7 @@ class UserDao final : public BaseDao<UserDao, UserRecord> {
                                  std::vector<Role> roles) const&& = delete;
 
   private:
-    explicit UserDao(DatabaseBackendPtr database);
+    using BaseDao::BaseDao;
 };
 
 } // namespace APP_NAMESPACE

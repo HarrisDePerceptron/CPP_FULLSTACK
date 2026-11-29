@@ -4,9 +4,9 @@
 
 namespace APP_NAMESPACE {
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <typename Builder>
-class BaseDao<Derived, Record, options>::NamedFilters {
+class BaseDao<Record, Derived, options>::NamedFilters {
     Builder&& builder() && { return static_cast<Builder&&>(*this); }
 
   public:
@@ -78,9 +78,9 @@ class BaseDao<Derived, Record, options>::NamedFilters {
     }
 };
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <typename... Modifiers>
-class BaseDao<Derived, Record, options>::FindBuilder
+class BaseDao<Record, Derived, options>::FindBuilder
     : public NamedFilters<FindBuilder<Modifiers...>> {
   public:
     FindBuilder limit(std::int64_t value) && {
@@ -181,9 +181,9 @@ class BaseDao<Derived, Record, options>::FindBuilder
     std::tuple<Modifiers...> modifiers_;
 };
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <typename... Selections>
-class BaseDao<Derived, Record, options>::FindByIdBuilder {
+class BaseDao<Record, Derived, options>::FindByIdBuilder {
   public:
     FindByIdBuilder include_deleted() && {
         include_ = true;
@@ -225,8 +225,8 @@ class BaseDao<Derived, Record, options>::FindByIdBuilder {
     std::tuple<Selections...> selections_;
 };
 
-template <typename Derived, typename Record, DaoOptions options>
-class BaseDao<Derived, Record, options>::UpdateByIdBuilder {
+template <typename Record, typename Derived, DaoOptions options>
+class BaseDao<Record, Derived, options>::UpdateByIdBuilder {
   public:
     template <auto member, typename Value>
         requires writable_member<member> &&
@@ -259,9 +259,9 @@ class BaseDao<Derived, Record, options>::UpdateByIdBuilder {
     std::vector<PatchAssignment> assignments_;
 };
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <typename... Predicates>
-class BaseDao<Derived, Record, options>::CountBuilder
+class BaseDao<Record, Derived, options>::CountBuilder
     : public NamedFilters<CountBuilder<Predicates...>> {
   public:
     CountBuilder include_deleted() && {
@@ -311,48 +311,48 @@ class BaseDao<Derived, Record, options>::CountBuilder
     std::tuple<Predicates...> predicates_;
 };
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::find() const& -> FindBuilder<> {
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::find() const& -> FindBuilder<> {
     return FindBuilder<>(*this, {}, 100, 0, {});
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::find(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::find(
     const DaoTransaction& tx) const& -> FindBuilder<> {
     return FindBuilder<>(*this, std::cref(tx), 100, 0, {});
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::find_by_id(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::find_by_id(
     Id id) const& -> FindByIdBuilder<> {
     return FindByIdBuilder<>(*this, {}, std::move(id), false, {});
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::find_by_id(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::find_by_id(
     const DaoTransaction& tx, Id id) const& -> FindByIdBuilder<> {
     return FindByIdBuilder<>(*this, std::cref(tx), std::move(id), false, {});
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::update_by_id(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::update_by_id(
     Id id) const& -> UpdateByIdBuilder {
     return UpdateByIdBuilder(*this, {}, std::move(id));
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::update_by_id(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::update_by_id(
     const DaoTransaction& tx, Id id) const& -> UpdateByIdBuilder {
     return UpdateByIdBuilder(*this, std::cref(tx), std::move(id));
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::count() const& -> CountBuilder<> {
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::count() const& -> CountBuilder<> {
     return CountBuilder<>(*this, {}, false, {});
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::count(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::count(
     const DaoTransaction& tx) const& -> CountBuilder<> {
     return CountBuilder<>(*this, std::cref(tx), false, {});
 }

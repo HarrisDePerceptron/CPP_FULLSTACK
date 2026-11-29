@@ -4,8 +4,8 @@
 
 namespace APP_NAMESPACE {
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::read_by_id(TransactionScope tx, Id id,
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::read_by_id(TransactionScope tx, Id id,
                                                    bool include) const
     -> drogon::Task<std::optional<Record>> {
     const auto rows =
@@ -18,9 +18,9 @@ auto BaseDao<Derived, Record, options>::read_by_id(TransactionScope tx, Id id,
     co_return map_row(rows[0]);
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto... members, typename... TargetDaos>
-auto BaseDao<Derived, Record, options>::read_with_foreign(
+auto BaseDao<Record, Derived, options>::read_with_foreign(
     TransactionScope tx, Id id, bool include,
     detail::ForeignSelection<members, TargetDaos>... selections) const
     -> drogon::Task<std::optional<Record>> {
@@ -43,9 +43,9 @@ auto BaseDao<Derived, Record, options>::read_with_foreign(
     co_return record;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <typename... Predicates>
-auto BaseDao<Derived, Record, options>::count_records(
+auto BaseDao<Record, Derived, options>::count_records(
     TransactionScope tx, bool include, Predicates... predicates) const
     -> drogon::Task<std::int64_t> {
     std::string sql = "SELECT COUNT(*) FROM " + table_;
@@ -56,8 +56,8 @@ auto BaseDao<Derived, Record, options>::count_records(
     co_return rows[0][0].template as<std::int64_t>();
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::map_row(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::map_row(
     const drogon::orm::Row& row, std::vector<std::string> omitted) const
     -> Record {
     if constexpr (!options.timestamps) {
@@ -85,15 +85,15 @@ auto BaseDao<Derived, Record, options>::map_row(
     return result;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 constexpr auto
-BaseDao<Derived, Record, options>::timestamp_name(std::string_view name)
+BaseDao<Record, Derived, options>::timestamp_name(std::string_view name)
     -> bool {
     return std::ranges::find(timestamp_names_, name) != timestamp_names_.end();
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::require_enabled_column(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::require_enabled_column(
     std::string_view name) -> void {
     if (!options.timestamps && timestamp_name(name)) {
         throw std::invalid_argument(
@@ -101,8 +101,8 @@ auto BaseDao<Derived, Record, options>::require_enabled_column(
     }
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::collect(FindQuery& query,
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::collect(FindQuery& query,
                                                 EqualityFilters& filters)
     -> auto {
     auto& entries = query.equality.entries_;
@@ -112,24 +112,24 @@ auto BaseDao<Derived, Record, options>::collect(FindQuery& query,
     return std::tuple{};
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::collect(FindQuery& query,
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::collect(FindQuery& query,
                                                 detail::IncludeDeleted)
     -> auto {
     query.include_deleted = true;
     return std::tuple{};
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::collect(FindQuery& query,
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::collect(FindQuery& query,
                                                 detail::SelectAll) -> auto {
     query.all = true;
     return std::tuple{};
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto... members>
-auto BaseDao<Derived, Record, options>::collect(
+auto BaseDao<Record, Derived, options>::collect(
     FindQuery& query, detail::SelectFields<members...>) -> auto {
     ((require_enabled_column(glz::get_name<members>()),
       query.selected.push_back(glz::get_name<members>())),
@@ -137,9 +137,9 @@ auto BaseDao<Derived, Record, options>::collect(
     return std::tuple{};
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto member>
-auto BaseDao<Derived, Record, options>::collect(FindQuery& query,
+auto BaseDao<Record, Derived, options>::collect(FindQuery& query,
                                                 detail::OrderBy<member> order)
     -> auto {
     constexpr auto name = glz::get_name<member>();
@@ -148,31 +148,31 @@ auto BaseDao<Derived, Record, options>::collect(FindQuery& query,
     return std::tuple{};
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto member>
-auto BaseDao<Derived, Record, options>::collect(
+auto BaseDao<Record, Derived, options>::collect(
     FindQuery&, detail::DaoPredicate<member>& predicate) -> auto {
     require_enabled_column(predicate.name);
     return std::tie(predicate);
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto first, auto second>
-auto BaseDao<Derived, Record, options>::collect(
+auto BaseDao<Record, Derived, options>::collect(
     FindQuery&, detail::DaoTupleLess<first, second>& predicate) -> auto {
     return std::tie(predicate);
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto member, typename Dao>
-auto BaseDao<Derived, Record, options>::collect(
+auto BaseDao<Record, Derived, options>::collect(
     FindQuery& query, detail::ForeignSelection<member, Dao>) -> auto {
     query.selected.push_back(glz::get_name<member>());
     return std::tuple{};
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::read_foreign_batch(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::read_foreign_batch(
     TransactionScope tx, const std::set<Id>& keys) const
     -> drogon::Task<std::map<Id, Record>> {
     constexpr std::size_t batch_size = 500;
@@ -199,9 +199,9 @@ auto BaseDao<Derived, Record, options>::read_foreign_batch(
     co_return records;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto member, typename Dao>
-auto BaseDao<Derived, Record, options>::load_foreign_page(
+auto BaseDao<Record, Derived, options>::load_foreign_page(
     TransactionScope tx, std::vector<Record>& records,
     detail::ForeignSelection<member, Dao> selection) -> drogon::Task<> {
     using TargetId = typename Dao::RecordType::Id;
@@ -227,9 +227,9 @@ auto BaseDao<Derived, Record, options>::load_foreign_page(
     }
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <typename... Modifiers>
-auto BaseDao<Derived, Record, options>::find_page(TransactionScope tx,
+auto BaseDao<Record, Derived, options>::find_page(TransactionScope tx,
                                                   std::int64_t limit,
                                                   std::int64_t offset,
                                                   Modifiers... modifiers) const
@@ -317,9 +317,9 @@ auto BaseDao<Derived, Record, options>::find_page(TransactionScope tx,
     co_return result;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto member>
-auto BaseDao<Derived, Record, options>::predicate_sql(
+auto BaseDao<Record, Derived, options>::predicate_sql(
     const detail::DaoPredicate<member>& predicate,
     std::vector<detail::QueryValue>& values) const -> std::string {
     using detail::PredicateOp;
@@ -375,9 +375,9 @@ auto BaseDao<Derived, Record, options>::predicate_sql(
     return "(" + expression + ")";
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto first, auto second>
-auto BaseDao<Derived, Record, options>::predicate_sql(
+auto BaseDao<Record, Derived, options>::predicate_sql(
     const detail::DaoTupleLess<first, second>& predicate,
     std::vector<detail::QueryValue>& values) const -> std::string {
     constexpr auto first_column = glz::get_name<first>();
@@ -393,9 +393,9 @@ auto BaseDao<Derived, Record, options>::predicate_sql(
            ", " + second_parameter + ")";
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <typename... Predicates>
-auto BaseDao<Derived, Record, options>::append_where(
+auto BaseDao<Record, Derived, options>::append_where(
     std::string& sql, std::vector<detail::QueryValue>& values, bool include,
     const Predicates&... predicates) const -> void {
     if (!include)

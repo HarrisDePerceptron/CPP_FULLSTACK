@@ -17,6 +17,7 @@
 #include <map>
 #include <set>
 #include <tuple>
+#include <type_traits>
 #include <cstdint>
 #include <vector>
 
@@ -68,9 +69,11 @@ struct DaoOptions {
     bool timestamps = true;
 };
 
-template <typename Derived, typename Record, DaoOptions options = {}>
+template <typename Record, typename Derived = void, DaoOptions options = {}>
 class BaseDao {
     template <typename, typename, DaoOptions> friend class BaseDao;
+
+    using Dao = std::conditional_t<std::is_void_v<Derived>, BaseDao, Derived>;
 
     using Fields = typename Record::FieldRecord;
     using Id = typename Record::Id;
@@ -152,6 +155,13 @@ class BaseDao {
             entries_.emplace_back(
                 predicate.name,
                 query_value(static_cast<FieldValue>(predicate.values.front())));
+        }
+
+        template <std::size_t index>
+        void equal_field(
+            typename detail::DaoFieldTraits<Fields, index>::Value value) {
+            entries_.emplace_back(glz::reflect<Fields>::keys[index],
+                                  query_value(std::move(value)));
         }
 
       private:
@@ -418,21 +428,20 @@ class BaseDao {
     execute_sql(const DaoTransaction& tx, std::string sql,
                 Args&&... args) const&& = delete;
 
-  protected:
-    static drogon::Task<Derived> finish_initialization(Derived dao);
+    static drogon::Task<Dao> init(DatabaseBackendPtr database);
 
     BaseDao(const BaseDao&) = delete;
     BaseDao& operator=(const BaseDao&) = delete;
     BaseDao(BaseDao&&) noexcept = default;
     BaseDao& operator=(BaseDao&&) noexcept = default;
 
-    explicit BaseDao(DatabaseBackendPtr database);
-
+  protected:
     std::string parameter(std::size_t index) const {
         return database_->parameter(index);
     }
 
   private:
+    explicit BaseDao(DatabaseBackendPtr database);
     template <auto... members>
     static void add_composite_unique(CompositeUniqueness& constraints,
                                      CompositeUnique<members...>);

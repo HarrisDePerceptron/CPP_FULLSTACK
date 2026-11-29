@@ -3,8 +3,11 @@
 #include "route_paths.h"
 
 #include <drogon/HttpAppFramework.h>
+#include <drogon/utils/coroutine.h>
 
+#include <concepts>
 #include <functional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -59,6 +62,72 @@ middleware_constraint(drogon::internal::HttpConstraint constraint) {
         throw std::invalid_argument(
             "Expected route middleware before the handler");
     return constraint;
+}
+
+using RouteMiddlewareTask = drogon::Task<drogon::HttpResponsePtr>;
+using RouteMiddleware =
+    std::function<RouteMiddlewareTask(const drogon::HttpRequestPtr&)>;
+
+template <typename Middleware>
+concept CallableRouteMiddleware =
+    std::copy_constructible<Middleware> &&
+    requires(const Middleware& middleware,
+             const drogon::HttpRequestPtr& request) {
+        requires std::same_as<decltype(std::invoke(middleware, request)),
+                              drogon::HttpResponsePtr> ||
+                     std::same_as<decltype(std::invoke(middleware, request)),
+                                  RouteMiddlewareTask>;
+    };
+
+template <typename Middleware>
+concept NativeRouteMiddleware =
+    std::convertible_to<Middleware, drogon::internal::HttpConstraint>;
+
+template <typename Middleware>
+concept RouteMiddlewareArgument =
+    NativeRouteMiddleware<Middleware> || CallableRouteMiddleware<Middleware>;
+
+struct RouteMiddlewareChain {
+    std::vector<drogon::internal::HttpConstraint> native;
+    std::vector<RouteMiddleware> callables;
+
+    template <RouteMiddlewareArgument Middleware>
+    void append(Middleware middleware) {
+        if constexpr (NativeRouteMiddleware<Middleware>) {
+            if (!callables.empty())
+                throw std::invalid_argument(
+                    "Native route middleware must precede callable middleware");
+            native.push_back(middleware_constraint(std::move(middleware)));
+        } else {
+            callables.emplace_back([middleware = std::move(middleware)](
+                                       const drogon::HttpRequestPtr& request)
+                                       -> RouteMiddlewareTask {
+                if constexpr (std::same_as<decltype(std::invoke(middleware,
+                                                                request)),
+                                           RouteMiddlewareTask>)
+                    co_return co_await std::invoke(middleware, request);
+                else
+                    co_return std::invoke(middleware, request);
+            });
+        }
+    }
+};
+
+template <RouteMiddlewareArgument... Middleware>
+auto route_middleware_chain(Middleware... middleware) {
+    RouteMiddlewareChain chain;
+    (chain.append(std::move(middleware)), ...);
+    return chain;
+}
+
+inline RouteMiddlewareTask
+run_route_middleware(std::span<const RouteMiddleware> middleware,
+                     const drogon::HttpRequestPtr& request) {
+    for (const auto& callable : middleware) {
+        if (auto response = co_await callable(request))
+            co_return response;
+    }
+    co_return nullptr;
 }
 
 }
@@ -146,25 +215,31 @@ class RouteRegistrar {
     template <drogon::HttpMethod Method, RoutePath Path, typename... Args>
     auto add_bound(Args... args) const {
         return detail::with_handler_last(
-            [this](auto handler, auto... middleware) {
-                return this->template add<Method, Path>(this->bind(handler),
-                                                        middleware...);
+            [this](auto handler,
+                   detail::RouteMiddlewareArgument auto... middleware) {
+                constexpr bool has_callables =
+                    ((!detail::NativeRouteMiddleware<decltype(middleware)>) ||
+                     ...);
+                auto chain =
+                    detail::route_middleware_chain(std::move(middleware)...);
+                return this->template add<Method, Path>(
+                    this->template bind<has_callables>(
+                        handler, std::move(chain.callables)),
+                    std::move(chain.native));
             },
             std::move(args)...);
     }
 
-    template <drogon::HttpMethod Method, RoutePath Path, typename Handler,
-              typename... Middleware>
+    template <drogon::HttpMethod Method, RoutePath Path, typename Handler>
         requires(detail::DistinctRoute<detail::RouteKey<Method, Prefix, Path>,
                                        Keys...>)
-    auto add(Handler handler, Middleware... middleware) const {
+    auto add(Handler handler,
+             std::vector<drogon::internal::HttpConstraint> constraints) const {
         using Key = detail::RouteKey<Method, Prefix, Path>;
         static_assert(detail::valid_route_path(Key::match.path),
                       "Invalid route path");
-        std::vector<drogon::internal::HttpConstraint> constraints;
         if constexpr (Method != detail::all_route_methods)
-            constraints.emplace_back(Method);
-        (constraints.push_back(detail::middleware_constraint(middleware)), ...);
+            constraints.emplace(constraints.begin(), Method);
         auto definitions = definitions_;
         definitions.push_back(
             {Method, std::string(Key::match.path),
@@ -178,9 +253,10 @@ class RouteRegistrar {
             table_, dependencies_, std::move(definitions));
     }
 
-    template <typename Result, typename... Args>
+    template <bool has_callables, typename Result, typename... Args>
         requires(sizeof...(Args) > std::tuple_size_v<Bindings>)
-    auto bind(Result (*handler)(Args...)) const {
+    auto bind(Result (*handler)(Args...),
+              std::vector<detail::RouteMiddleware> middleware) const {
         constexpr auto count = std::tuple_size_v<Bindings>;
         using Arguments = std::tuple<Args...>;
         static_assert(std::is_same_v<std::tuple_element_t<count, Arguments>,
@@ -195,12 +271,30 @@ class RouteRegistrar {
 
         // Drogon inspects the callable signature to bind URL parameters.
         return [&]<std::size_t... I>(std::index_sequence<I...>) {
-            return [bound = std::move(bound)](
-                       drogon::HttpRequestPtr request,
-                       std::tuple_element_t<count + 1 + I,
-                                            Arguments>... path_args) {
-                return bound(std::move(request), std::move(path_args)...);
-            };
+            if constexpr (has_callables) {
+                static_assert(std::same_as<Result, detail::RouteMiddlewareTask>,
+                              "Callable middleware requires a "
+                              "Task<HttpResponsePtr> handler");
+                return [bound = std::move(bound),
+                        middleware = std::move(middleware)](
+                           drogon::HttpRequestPtr request,
+                           std::tuple_element_t<count + 1 + I,
+                                                Arguments>... path_args)
+                           -> Result {
+                    if (auto response = co_await detail::run_route_middleware(
+                            middleware, request))
+                        co_return response;
+                    co_return co_await bound(std::move(request),
+                                             std::move(path_args)...);
+                };
+            } else {
+                return [bound = std::move(bound)](
+                           drogon::HttpRequestPtr request,
+                           std::tuple_element_t<count + 1 + I,
+                                                Arguments>... path_args) {
+                    return bound(std::move(request), std::move(path_args)...);
+                };
+            }
         }(std::make_index_sequence<sizeof...(Args) - count - 1>{});
     }
 

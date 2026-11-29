@@ -1,0 +1,25 @@
+#pragma once
+
+#include "user_records.h"
+#include "framework/db/base_dao.h"
+
+namespace APP_NAMESPACE {
+
+struct TodoListFields {
+    static constexpr std::string_view table_name = "todo_lists";
+
+    Indexed<RequiredForeign<UserRecord>> owner_id;
+    std::string title;
+};
+using TodoList = DaoRecord<TodoListFields>;
+
+struct TodoItemFields {
+    static constexpr std::string_view table_name = "todo_items";
+
+    Indexed<RequiredForeign<TodoList>> list_id;
+    std::string title;
+    Default<bool, false> done;
+};
+using TodoItem = DaoRecord<TodoItemFields>;
+
+}

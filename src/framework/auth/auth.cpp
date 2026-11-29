@@ -77,7 +77,9 @@ Task<HttpResponsePtr> verify_request(HttpRequestPtr request,
 
     request->attributes()->insert(username_attribute,
                                   std::move(verified->subject));
-    co_return co_await std::move(next);
+    auto response = co_await std::move(next);
+    response->addHeader("Cache-Control", "no-store");
+    co_return response;
 }
 
 }

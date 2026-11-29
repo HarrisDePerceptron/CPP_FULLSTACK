@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Todos</title>
+    <script src="[[public_url_prefix]]theme.js"></script>
+    <link rel="stylesheet" href="[[public_url_prefix]]demo.css">
+    <script defer src="[[public_url_prefix]]todos.js"></script>
+</head>
+<body class="antialiased">
+    <main class="mx-auto max-w-5xl px-4 pb-12 sm:px-8">
+        <header class="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-rule pt-5 pb-4">
+            <a href="/" class="feed-text-action">← Back to feed</a>
+            <button type="button" role="switch" aria-checked="true" class="theme-switch" data-theme-switch hidden>
+                <span class="theme-track" aria-hidden="true"></span>
+                Dark mode
+            </button>
+        </header>
+
+        <h1 class="mb-6 text-4xl font-bold tracking-tight sm:text-5xl">Todos</h1>
+        <div class="grid items-start gap-5 md:grid-cols-[16rem_minmax(0,1fr)]">
+            <section class="panel min-w-0" aria-labelledby="lists-heading">
+                <h2 id="lists-heading" class="text-lg font-semibold">Your lists</h2>
+                <form id="create-list" class="mt-4">
+                    <label for="list-title" class="label">New list name</label>
+                    <div class="mt-1.5 flex gap-2">
+                        <input id="list-title" class="control mt-0 min-w-0" name="title" required maxlength="120" placeholder="e.g. Groceries">
+                        <button type="submit" class="action shrink-0" aria-label="Add list">Add</button>
+                    </div>
+                </form>
+                <p id="list-status" class="mt-4 text-sm text-muted empty:hidden" role="status">Loading lists…</p>
+                <ul id="lists" class="mt-4 space-y-1 empty:hidden"></ul>
+                <button id="more-lists" type="button" class="feed-text-action mt-2" hidden>Load more lists</button>
+            </section>
+
+            <section id="list-empty" class="panel min-h-60" aria-labelledby="empty-heading">
+                <h2 id="empty-heading" class="text-xl font-semibold">Choose a list</h2>
+                <p class="mt-2 text-sm text-muted">Create a list or select one to see its items.</p>
+            </section>
+
+            <section id="list-detail" class="panel min-w-0" aria-labelledby="selected-title" hidden>
+                <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                    <h2 id="selected-title" class="min-w-0 text-2xl font-semibold wrap-anywhere" tabindex="-1"></h2>
+                    <div class="flex gap-1">
+                        <button id="rename-list" type="button" class="feed-text-action">Rename list</button>
+                        <button id="delete-list" type="button" class="feed-text-action hover:text-danger">Delete list</button>
+                    </div>
+                </div>
+                <form id="create-item" class="mt-5 border-t border-rule pt-5">
+                    <label for="item-title" class="label">New item</label>
+                    <div class="mt-1.5 flex gap-2">
+                        <input id="item-title" class="control mt-0 min-w-0" name="title" required maxlength="120" placeholder="e.g. Buy milk">
+                        <button type="submit" class="action shrink-0">Add item</button>
+                    </div>
+                </form>
+                <p id="item-status" class="mt-4 text-sm text-muted empty:hidden" role="status"></p>
+                <ul id="items" class="mt-5 divide-y divide-rule empty:hidden" aria-label="Todo items"></ul>
+                <button id="more-items" type="button" class="feed-text-action mt-2" hidden>Load more items</button>
+            </section>
+        </div>
+    </main>
+
+    <dialog id="todo-dialog" aria-labelledby="dialog-heading" class="panel fixed inset-0 m-auto w-[min(28rem,calc(100%-2rem))] text-ink backdrop:bg-black/60">
+        <form id="dialog-form">
+            <h2 id="dialog-heading" class="text-xl font-semibold"></h2>
+            <p id="dialog-message" class="mt-2 text-sm text-muted" hidden></p>
+            <div id="dialog-field" class="mt-4" hidden>
+                <label for="dialog-title" class="label">Title</label>
+                <input id="dialog-title" class="control" name="title" maxlength="120">
+            </div>
+            <p id="dialog-error" class="mt-3 text-sm text-danger empty:hidden" role="status"></p>
+            <div class="mt-5 flex justify-end gap-2">
+                <button id="dialog-cancel" type="button" class="secondary">Cancel</button>
+                <button id="dialog-submit" type="submit" class="action"></button>
+            </div>
+        </form>
+    </dialog>
+</body>
+</html>

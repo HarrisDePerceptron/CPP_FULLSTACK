@@ -11,9 +11,8 @@ namespace APP_NAMESPACE {
 
 class UserDao;
 
-class SocialPostDao final : public BaseDao<SocialPostDao, SocialPost> {
+class SocialPostDao final : public BaseDao<SocialPost, SocialPostDao> {
   public:
-    static drogon::Task<SocialPostDao> init(DatabaseBackendPtr database);
     drogon::Task<PagedResult<PostView>>
     feed(std::int64_t user, PageQuery page,
          std::optional<std::int64_t> author = {}) const&;
@@ -35,9 +34,8 @@ class SocialPostDao final : public BaseDao<SocialPostDao, SocialPost> {
     using BaseDao::BaseDao;
 };
 
-class SocialCommentDao final : public BaseDao<SocialCommentDao, SocialComment> {
+class SocialCommentDao final : public BaseDao<SocialComment, SocialCommentDao> {
   public:
-    static drogon::Task<SocialCommentDao> init(DatabaseBackendPtr database);
     drogon::Task<PagedResult<CommentView>>
     thread(std::int64_t post, PageQuery page, const UserDao& users) const&;
     drogon::Task<PagedResult<CommentView>>
@@ -54,9 +52,8 @@ class SocialCommentDao final : public BaseDao<SocialCommentDao, SocialComment> {
     using BaseDao::BaseDao;
 };
 
-class SocialLikeDao final : public BaseDao<SocialLikeDao, SocialLike> {
+class SocialLikeDao final : public BaseDao<SocialLike, SocialLikeDao> {
   public:
-    static drogon::Task<SocialLikeDao> init(DatabaseBackendPtr database);
     drogon::Task<LikeView> set(std::int64_t post, std::int64_t user,
                                bool liked) const&;
     drogon::Task<LikeView> set(std::int64_t post, std::int64_t user,

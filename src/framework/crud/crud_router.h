@@ -2,7 +2,7 @@
 
 #include "framework/http/json_response.h"
 #include "framework/http/pagination.h"
-#include "framework/http/route_registrar.h"
+#include "framework/http/server_runtime.h"
 #include "crud_service.h"
 
 #include <drogon/HttpAppFramework.h>
@@ -33,7 +33,20 @@ Integer parse_crud_integer(std::string_view text) {
     return value;
 }
 
-template <typename Service> class CrudRouter {
+template <typename Service>
+typename Service::Filters
+read_crud_filters(const drogon::HttpRequest& request) {
+    typename Service::Filters filters;
+    using Policy = typename Service::Policy;
+    for (const auto& [name, value] : request.parameters()) {
+        if (name != "page" && name != "per_page")
+            Policy::add_filter(filters, name, value);
+    }
+    return filters;
+}
+
+template <typename Service>
+class CrudRouter : public std::enable_shared_from_this<CrudRouter<Service>> {
   public:
     using Response = typename Service::Response;
     using Id = typename Service::Id;
@@ -47,28 +60,40 @@ template <typename Service> class CrudRouter {
     }
     virtual ~CrudRouter() = default;
 
-    template <typename Registrar, typename... Args>
-    [[nodiscard]] static auto routes(const Registrar& registrar, Args... args) {
-        return detail::with_handler_last(
-            [&registrar](std::shared_ptr<const CrudRouter> router,
-                         auto... middleware) {
-                if (!router)
-                    throw std::invalid_argument("CRUD routes require a router");
-                return registrar
-                    .template add<detail::all_route_methods, RoutePath{""}>(
-                        [router](drogon::HttpRequestPtr request) {
-                            return router->dispatch(std::move(request));
-                        },
-                        middleware...)
-                    .template add<detail::all_route_methods, RoutePath{"/{1}"}>(
-                        [router](drogon::HttpRequestPtr request,
-                                 std::string id) {
-                            return router->dispatch(std::move(request),
-                                                    std::move(id));
-                        },
-                        middleware...);
-            },
-            std::move(args)...);
+    template <RoutePath Prefix, typename... Middleware>
+    [[nodiscard]] static auto route(ServerRuntime& runtime,
+                                    std::shared_ptr<const Service> service,
+                                    Middleware... middleware) {
+        auto router = std::make_shared<CrudRouter>(std::move(service));
+        return router->template route<Prefix>(runtime,
+                                              std::move(middleware)...);
+    }
+
+    template <RoutePath Prefix, typename... Middleware>
+        requires(detail::RouteMiddlewareArgument<Middleware> && ...)
+    [[nodiscard]] auto route(ServerRuntime& runtime,
+                             Middleware... middleware) const {
+        const auto router = this->weak_from_this().lock();
+        if (!router)
+            throw std::logic_error(
+                "CRUD route registration requires a shared router");
+        auto chain = detail::route_middleware_chain(std::move(middleware)...);
+        auto callables =
+            std::make_shared<const std::vector<detail::RouteMiddleware>>(
+                std::move(chain.callables));
+        return runtime.routes<Prefix>()
+            .template add<detail::all_route_methods, RoutePath{""}>(
+                [router, callables](drogon::HttpRequestPtr request) {
+                    return router->handle(std::move(request), {}, *callables);
+                },
+                chain.native)
+            .template add<detail::all_route_methods, RoutePath{"/{1}"}>(
+                [router, callables](drogon::HttpRequestPtr request,
+                                    std::string id) {
+                    return router->handle(std::move(request), std::move(id),
+                                          *callables);
+                },
+                std::move(chain.native));
     }
 
     static void mount(drogon::HttpAppFramework& server, std::string path,
@@ -82,13 +107,13 @@ template <typename Service> class CrudRouter {
         server.registerHandler(
             path,
             [router](drogon::HttpRequestPtr request) {
-                return router->dispatch(std::move(request));
+                return router->handle(std::move(request));
             },
             constraints);
         server.registerHandler(
             path + "/{1}",
             [router](drogon::HttpRequestPtr request, std::string id) {
-                return router->dispatch(std::move(request), std::move(id));
+                return router->handle(std::move(request), std::move(id));
             },
             constraints);
     }
@@ -101,12 +126,7 @@ template <typename Service> class CrudRouter {
 
     virtual drogon::Task<Items> list(const Request& request,
                                      PageQuery page) const {
-        typename Service::Filters filters;
-        for (const auto& [name, value] : request.parameters()) {
-            if (name != "page" && name != "per_page")
-                Policy::add_filter(filters, name, value);
-        }
-        return service_->list(page, std::move(filters));
+        return service_->list(page, read_crud_filters<Service>(request));
     }
 
     virtual drogon::Task<std::optional<Response>> get(const Request&,
@@ -128,7 +148,6 @@ template <typename Service> class CrudRouter {
         return service_->remove(std::move(id));
     }
 
-  private:
     static const Json::Value& object_body(const Request& request) {
         const auto& body = request.getJsonObject();
         if (!body || !body->isObject())
@@ -136,6 +155,7 @@ template <typename Service> class CrudRouter {
         return *body;
     }
 
+  private:
     static Id parse_id(std::string_view value) {
         if constexpr (requires { Policy::parse_id(value); }) {
             return Policy::parse_id(value);
@@ -176,38 +196,62 @@ template <typename Service> class CrudRouter {
     }
 
     drogon::Task<drogon::HttpResponsePtr>
-    dispatch(drogon::HttpRequestPtr request,
-             std::optional<std::string> id = {}) const {
+    dispatch(const drogon::HttpRequestPtr& request,
+             std::optional<std::string> id,
+             std::span<const detail::RouteMiddleware> middleware) const {
         using namespace drogon;
-        try {
-            const auto method = request->method();
-            if (!id) {
-                if (method == Get && methods_.list) {
-                    auto items =
-                        co_await this->list(*request, read_page(*request, 100));
-                    co_return api_ok(*request, std::move(items));
-                }
-                if (method == Post && methods_.create)
-                    co_return api_ok(*request, co_await create(*request),
-                                     k201Created);
+        const auto method = request->method();
+        if (!id) {
+            const bool listing = method == Get && methods_.list;
+            if (!listing && !(method == Post && methods_.create))
                 co_return method_not_allowed(*request, false);
+            const auto page = listing ? std::optional(read_page(*request, 100))
+                                      : std::nullopt;
+            if (!middleware.empty()) {
+                if (auto response = co_await detail::run_route_middleware(
+                        middleware, request))
+                    co_return response;
             }
-            if (method == Get && methods_.get) {
-                auto item = co_await get(*request, parse_id(*id));
-                if (item)
-                    co_return api_ok(*request, std::move(*item));
-            } else if (method == Patch && methods_.patch) {
-                auto item = co_await patch(*request, parse_id(*id));
-                if (item)
-                    co_return api_ok(*request, std::move(*item));
-            } else if (method == Delete && methods_.remove) {
-                if (co_await remove(*request, parse_id(*id)))
-                    co_return api_ok(*request);
-            } else {
-                co_return method_not_allowed(*request, true);
+            if (page) {
+                auto items = co_await this->list(*request, *page);
+                co_return api_ok(*request, std::move(items));
             }
-            co_return api_error(*request, k404NotFound, "NOT_FOUND",
-                                "Resource not found.");
+            co_return api_ok(*request, co_await this->create(*request),
+                             k201Created);
+        }
+
+        if (!(method == Get && methods_.get) &&
+            !(method == Patch && methods_.patch) &&
+            !(method == Delete && methods_.remove))
+            co_return method_not_allowed(*request, true);
+
+        auto resource_id = parse_id(*id);
+        if (!middleware.empty()) {
+            if (auto response =
+                    co_await detail::run_route_middleware(middleware, request))
+                co_return response;
+        }
+        if (method == Get) {
+            auto item = co_await this->get(*request, std::move(resource_id));
+            if (item)
+                co_return api_ok(*request, std::move(*item));
+        } else if (method == Patch) {
+            auto item = co_await this->patch(*request, std::move(resource_id));
+            if (item)
+                co_return api_ok(*request, std::move(*item));
+        } else if (co_await this->remove(*request, std::move(resource_id))) {
+            co_return api_ok(*request);
+        }
+        co_return api_error(*request, k404NotFound, "NOT_FOUND",
+                            "Resource not found.");
+    }
+
+    drogon::Task<drogon::HttpResponsePtr>
+    handle(drogon::HttpRequestPtr request, std::optional<std::string> id = {},
+           std::span<const detail::RouteMiddleware> middleware = {}) const {
+        try {
+            co_return co_await this->dispatch(request, std::move(id),
+                                              middleware);
         } catch (const std::exception& error) {
             co_return api_exception(*request, error);
         }

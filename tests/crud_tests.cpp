@@ -27,22 +27,14 @@ struct WidgetFields {
     std::string group;
     std::optional<std::string> note;
     std::optional<std::string> private_value;
+    Default<bool, false> active;
 };
 
 constexpr auto fixture_signing_key = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
 
 using WidgetRecord = DaoRecord<WidgetFields>;
 
-class WidgetDao final : public BaseDao<WidgetDao, WidgetRecord> {
-  public:
-    static drogon::Task<WidgetDao> init(DatabaseBackendPtr database) {
-        return finish_initialization(WidgetDao(std::move(database)));
-    }
-
-  private:
-    explicit WidgetDao(DatabaseBackendPtr database)
-        : BaseDao(std::move(database)) {}
-};
+using WidgetDao = BaseDao<WidgetRecord>;
 
 struct Widgets {
     struct Response {
@@ -197,9 +189,9 @@ using StaticPost =
 using StaticLiteral =
     decltype(std::declval<UnprefixedGroup>().get<"/widgets/search">(
         inspect_username));
-using StaticCrud = decltype(WidgetRouter::routes(
-    std::declval<StaticGroup>(), Auth(),
-    std::declval<std::shared_ptr<WidgetRouter>>()));
+using StaticCrud = decltype(CrudRouter<WidgetService>::route<"/widgets/">(
+    std::declval<ServerRuntime&>(),
+    std::declval<std::shared_ptr<const WidgetService>>(), Auth()));
 
 template <typename Left, typename Right>
 concept CanMergeRoutes =
@@ -231,6 +223,8 @@ static_assert(!CanMergeRoutes<StaticItem, UppercaseItem>);
 static_assert(CanMergeRoutes<StaticItem, StaticPost>);
 static_assert(CanMergeRoutes<StaticItem, StaticLiteral>);
 static_assert(!CanMergeRoutes<StaticCrud, StaticPost>);
+static_assert(!CanAddItem<StaticCrud>);
+static_assert(CanMergeRoutes<StaticLiteral, StaticCrud>);
 static_assert(CanMergeRoutes<StaticCrud, StaticLiteral>);
 using ParameterizedA =
     decltype(std::declval<StaticGroup>().get<"/{1}/history">(bound_history));
@@ -325,6 +319,17 @@ class CrudServer {
     }
 
     const std::string& social_token() const { return social_token_; }
+    std::string todo_token() const {
+        return runtime_->tokens().issue("todo-fixture");
+    }
+    std::string missing_account_token() const {
+        return runtime_->tokens().issue("missing-fixture");
+    }
+
+    drogon::Task<std::optional<UserRecord::Id>>
+    find_user_id(std::string username) const {
+        return social_services_->users.find_id(std::move(username));
+    }
 
     drogon::Task<bool> set_roles(std::string username,
                                  std::vector<Role> roles) const {
@@ -341,17 +346,15 @@ class CrudServer {
         auto database = drogon::sync_wait(open_sqlite_database(":memory:"));
         auto service = std::make_shared<WidgetService>(
             drogon::sync_wait(WidgetDao::init(database)));
-        auto widgets = runtime_->routes<Widgets>();
-        auto extra = widgets.template get<"/{1}/history">(bound_history);
-        WidgetRouter::routes(widgets, std::make_shared<WidgetRouter>(service))
-            .merge(extra)
-            .build();
-        WidgetRouter::routes(
-            runtime_->routes<Readonly>(),
-            std::make_shared<WidgetRouter>(
-                service,
-                CrudMethods{.create = false, .patch = false, .remove = false}))
-            .build();
+        auto router = std::make_shared<WidgetRouter>(service);
+        auto extra = runtime_->routes<Widgets>().template get<"/{1}/history">(
+            bound_history);
+        router->template route<Widgets>(*runtime_).merge(extra).build();
+
+        auto readonly = std::make_shared<WidgetRouter>(
+            service,
+            CrudMethods{.create = false, .patch = false, .remove = false});
+        readonly->template route<Readonly>(*runtime_).build();
     }
 
     void mount_social(drogon::HttpAppFramework& server) {
@@ -364,6 +367,7 @@ class CrudServer {
         auto likes = drogon::sync_wait(SocialLikeDao::init(database));
         constexpr auto username = "social-fixture";
         drogon::sync_wait(users.create({{username, "unused"}}));
+        drogon::sync_wait(users.create({{"todo-fixture", "unused"}}));
         runtime_ = std::make_shared<ServerRuntime>(
             server, ResolvedServerConfig{.public_url_prefix = "/public/"},
             Logger(LogLevel::error),
@@ -371,10 +375,21 @@ class CrudServer {
         social_services_ = std::make_shared<Services>(
             UserService(std::move(users), PasswordHasher(runtime_->workers())),
             SocialService(std::move(posts), std::move(comments),
-                          std::move(likes)));
+                          std::move(likes)),
+            drogon::sync_wait(initialize_todo_services(database)));
         social_token_ = runtime_->tokens().issue(username);
         register_auth_routes(*runtime_, social_services_);
         register_social_routes(*runtime_, social_services_);
+        register_todo_routes(*runtime_, social_services_);
+        using ReflectedWidgetService = CrudService<WidgetDao>;
+        auto widgets = std::make_shared<ReflectedWidgetService>(
+            drogon::sync_wait(WidgetDao::init(database)));
+        CrudRouter<ReflectedWidgetService>::route<"/fixture/static-widgets">(
+            *runtime_, widgets, Auth())
+            .with(std::string("note-"))
+            .get<"/{1}/details/{2}">(Auth(), bound_label)
+            .post<"/{1}/notes/{2}">(Auth(), bound_label)
+            .build();
         server.registerHandler("/fixture/auth/public",
                                [](drogon::HttpRequestPtr request)
                                    -> drogon::Task<drogon::HttpResponsePtr> {
@@ -389,6 +404,42 @@ class CrudServer {
             .with(std::string("item-"))
             .patch<"/bound/{1}/{2}">(bound_label)
             .build();
+
+        const auto require_id = [](std::string expected) {
+            return [expected = std::move(expected)](
+                       const drogon::HttpRequestPtr& request)
+                       -> drogon::HttpResponsePtr {
+                if (get_current_username(*request) != "social-fixture" ||
+                    request->getRoutingParameters().at(0) != expected)
+                    return api_error(*request, drogon::k403Forbidden,
+                                     "FORBIDDEN", "Unexpected caller or ID.");
+                request->attributes()->insert("fixture.middleware", true);
+                return nullptr;
+            };
+        };
+        const auto require_label = [](const drogon::HttpRequestPtr& request)
+            -> drogon::Task<drogon::HttpResponsePtr> {
+            if (!request->attributes()->get<bool>("fixture.middleware"))
+                throw std::logic_error("Callable middleware ran out of order");
+            if (request->getRoutingParameters().at(1) == "blocked")
+                throw RequestValidationError("Blocked label.");
+            co_return nullptr;
+        };
+        auto callable_routes = runtime_->routes<"/fixture/callable">();
+        callable_routes.with(std::string("middleware-"))
+            .get<"/first/{1}/{2}">(Auth(), require_id("41"), require_label,
+                                   bound_label)
+            .get<"/second/{1}/{2}">(Auth(), require_id("42"), require_label,
+                                    bound_label)
+            .build();
+        try {
+            auto invalid = callable_routes.get<"/invalid">(
+                require_label, Auth(), inspect_username);
+            (void)invalid;
+            throw std::logic_error("Expected middleware order to be rejected");
+        } catch (const std::invalid_argument&) {
+        }
+
         auto precedence = runtime_->routes<"/fixture/precedence">();
         precedence.get<"/search">(Auth(), inspect_username)
             .get<"/{1}">(bound_history)
@@ -427,6 +478,16 @@ class CrudClient {
 
     static CrudClient social() {
         return CrudClient("", server().social_token());
+    }
+
+    static CrudClient todo() { return CrudClient("", server().todo_token()); }
+
+    static CrudClient missing_account() {
+        return CrudClient("", server().missing_account_token());
+    }
+
+    static std::optional<UserRecord::Id> find_user_id(std::string username) {
+        return drogon::sync_wait(server().find_user_id(std::move(username)));
     }
 
     static bool set_roles(std::string username, std::vector<Role> roles) {
@@ -540,6 +601,110 @@ TEST_CASE("CRUD route groups merge with custom item subpaths", "[http]") {
     CHECK(history[0].asInt() == 42);
 }
 
+TEST_CASE("CRUD groups chain authenticated custom verbs under their prefix",
+          "[http]") {
+    const auto details = "/fixture/static-widgets/42/details/first";
+    const auto notes = "/fixture/static-widgets/42/notes/second";
+    const crud_test::CrudClient anonymous("");
+    crud_test::check_reply(anonymous.get("/fixture/static-widgets"), 401);
+    crud_test::check_reply(anonymous.get(details), 401);
+    crud_test::check_reply(anonymous.post(notes, "{}"), 401);
+
+    const auto client = crud_test::CrudClient::social();
+    crud_test::check_reply(client.get("/fixture/static-widgets"), 200,
+                           {.per_page = 20});
+    CHECK(crud_test::check_reply(client.get(details), 200)[0].asString() ==
+          "note-42-first");
+    CHECK(crud_test::check_reply(client.post(notes, "{}"), 200)[0].asString() ==
+          "note-42-second");
+}
+
+TEST_CASE("Callable route middleware sees path arguments and runs after Auth",
+          "[http]") {
+    using namespace crud_test;
+    const auto caller = CrudClient::social();
+    const CrudClient anonymous("");
+    const std::string path = "/fixture/callable/";
+    check_reply(anonymous.get(path + "first/41/ready"), 401);
+    CHECK(check_reply(caller.get(path + "first/41/ready"), 200)[0].asString() ==
+          "middleware-41-ready");
+    CHECK(
+        check_reply(caller.get(path + "second/42/ready"), 200)[0].asString() ==
+        "middleware-42-ready");
+    check_reply(caller.get(path + "first/42/ready"), 403);
+    check_reply(caller.get(path + "second/42/blocked"), 400);
+}
+
+TEST_CASE("Reflected CRUD infers JSON fields, filters and nullable updates",
+          "[http]") {
+    using namespace crud_test;
+    const auto client = CrudClient::social();
+    const std::string collection = "/fixture/static-widgets";
+    check_reply(client.post(collection, R"({"name":"reflected"})"), 400);
+    check_reply(
+        client.post(collection,
+                    R"({"id":42,"name":"reflected","group":"generated"})"),
+        400);
+    const auto created = check_reply(
+        client.post(
+            collection,
+            R"({"name":"reflected","group":"generated","note":"keep"})"),
+        201)[0];
+    CHECK(created["name"].asString() == "reflected");
+    CHECK(created["group"].asString() == "generated");
+    CHECK(created["note"].asString() == "keep");
+    CHECK(created["active"].isBool());
+    CHECK_FALSE(created["active"].asBool());
+    CHECK(created.isMember("private_value"));
+    CHECK(created["private_value"].isNull());
+    const auto id = std::to_string(created["id"].asInt64());
+    const auto path = collection + "/" + id;
+
+    CHECK(check_reply(
+              client.get(collection + "?group=generated&active=false&id=" + id),
+              200, {.per_page = 20})[0] == created);
+    check_reply(client.get(collection + "?id=" + id + "bad"), 400);
+    CHECK(
+        check_reply(client.patch(path, R"({"name":"updated"})"), 200)[0]["note"]
+            .asString() == "keep");
+    const auto patched =
+        check_reply(client.patch(path, R"({"note":null})"), 200)[0];
+    CHECK(patched.isMember("note"));
+    CHECK(patched["note"].isNull());
+    check_reply(client.patch(path, R"({"group":false})"), 400);
+    check_reply(client.remove(path), 200);
+}
+
+TEST_CASE("Reflected CRUD exclusions apply per operation") {
+    using namespace crud_test;
+    using Policy =
+        CrudService<WidgetDao,
+                    CrudExcludeFromRead<&WidgetRecord::private_value>,
+                    CrudExcludeFromCreate<&WidgetRecord::private_value>,
+                    CrudExcludeFromPatch<&WidgetRecord::group>,
+                    CrudExcludeFromFilters<&WidgetRecord::note>>::Policy;
+    Json::Value body(Json::objectValue);
+    body["name"] = "example";
+    body["group"] = "readonly";
+    auto row = Policy::parse_create(body);
+    row.id = 1;
+    row.private_value = "internal";
+    const auto response = glz::write_json(Policy::to_response(row));
+    REQUIRE(response);
+    CHECK_FALSE(response->contains("private_value"));
+    CHECK(response->contains("readonly"));
+
+    body["private_value"] = "client";
+    CHECK_THROWS_AS(Policy::parse_create(body), CrudValidationError);
+    Json::Value patch(Json::objectValue);
+    patch["group"] = "changed";
+    CHECK_THROWS_AS(Policy::parse_patch(patch), CrudValidationError);
+    WidgetDao::EqualityFilters filters;
+    CHECK_THROWS_AS(Policy::add_filter(filters, "note", "private"),
+                    CrudValidationError);
+    CHECK_NOTHROW(Policy::add_filter(filters, "group", "readonly"));
+}
+
 TEST_CASE("The exception hook returns a 503 for a busy worker pool", "[http]") {
     const crud_test::CrudClient client("/exceptions");
     const auto response = client.get("/busy");
@@ -587,7 +752,9 @@ TEST_CASE("Auth rejects missing credentials and checks roles before invoking "
     check_reply(CrudClient("", "bad-token").get("/fixture/auth/admin"), 401);
 
     const auto account = CrudClient::social();
-    const auto identity = check_reply(account.get("/fixture/auth/any"), 200);
+    const auto authenticated = account.get("/fixture/auth/any");
+    const auto identity = check_reply(authenticated, 200);
+    CHECK(authenticated->getHeader("Cache-Control") == "no-store");
     REQUIRE(identity.size() == 1);
     CHECK(identity[0]["username"].asString() == "social-fixture");
     const auto forbidden = account.get("/fixture/auth/either");
@@ -807,4 +974,160 @@ TEST_CASE(
 
     check_reply(client.remove(path), 200);
     check_reply(client.patch(path, "{}"), 404);
+}
+
+TEST_CASE("Todo lists and items support the full CRUD lifecycle",
+          "[http][todo]") {
+    using namespace crud_test;
+    const auto client = CrudClient::todo();
+    const auto list = check_reply(
+        client.post("/api/todo-lists", R"({"title":"  Errands  "})"), 201)[0];
+    REQUIRE(list["title"].asString() == "Errands");
+    CHECK_FALSE(list.isMember("owner_id"));
+    const auto list_id = std::to_string(list["id"].asInt64());
+    const auto list_path = "/api/todo-lists/" + list_id;
+    const auto filter = "/api/todo-items?list_id=" + list_id;
+    const auto listed = client.get("/api/todo-lists");
+    CHECK(listed->getHeader("Cache-Control") == "no-store");
+    REQUIRE(check_reply(listed, 200, {.per_page = 20})[0] == list);
+    CHECK(check_reply(client.get("/api/todo-lists?id=" + list_id), 200,
+                      {.per_page = 20})[0] == list);
+    CHECK(check_reply(client.get("/api/todo-lists?title=Errands"), 200,
+                      {.per_page = 20})[0] == list);
+    CHECK(check_reply(
+              client.get("/api/todo-lists?id=" + list_id + "&title=Different"),
+              200, {.per_page = 20})
+              .empty());
+    CHECK(check_reply(client.get(list_path), 200)[0] == list);
+    CHECK(check_reply(client.patch(list_path, R"({"title":"Groceries"})"),
+                      200)[0]["title"]
+              .asString() == "Groceries");
+    CHECK(check_reply(client.get(filter), 200, {.per_page = 20}).empty());
+
+    const auto item = check_reply(
+        client.post("/api/todo-items",
+                    R"({"title":"Buy milk","list_id":)" + list_id + "}"),
+        201)[0];
+    CHECK(item["list_id"].asInt64() == list["id"].asInt64());
+    CHECK_FALSE(item["done"].asBool());
+    CHECK(check_reply(client.get(filter), 200, {.per_page = 20})[0] == item);
+    const auto item_path =
+        "/api/todo-items/" + std::to_string(item["id"].asInt64());
+    CHECK(check_reply(client.get(item_path), 200)[0] == item);
+
+    const auto updated = check_reply(
+        client.patch(item_path, R"({"title":"Buy oat milk","done":true})"),
+        200)[0];
+    CHECK(updated["title"].asString() == "Buy oat milk");
+    CHECK(updated["done"].asBool());
+    CHECK(check_reply(client.patch(item_path, R"({"done":false})"),
+                      200)[0]["done"]
+              .asBool() == false);
+
+    check_reply(client.patch(item_path, R"({"list_id":999999})"), 400);
+    check_reply(client.patch(list_path, R"({"owner_id":999999})"), 400);
+    check_reply(client.remove(list_path), 409);
+    CHECK(check_reply(client.remove(item_path), 200).empty());
+    CHECK(check_reply(client.remove(list_path), 200).empty());
+    check_reply(client.get(item_path), 404);
+    check_reply(client.get(list_path), 404);
+}
+
+TEST_CASE("Todo endpoints keep private records scoped to the account",
+          "[http][todo]") {
+    using namespace crud_test;
+    const CrudClient signed_out("");
+    check_reply(signed_out.get("/api/todo-lists"), 401);
+    check_reply(signed_out.post("/api/todo-items", "{}"), 401);
+    const auto unavailable =
+        CrudClient::missing_account().get("/api/todo-lists");
+    check_reply(unavailable, 401);
+    CHECK(unavailable->getHeader("Cache-Control") == "no-store");
+    const auto malformed =
+        CrudClient::missing_account().get("/api/todo-lists/bad");
+    check_reply(malformed, 400);
+    CHECK(malformed->getHeader("Cache-Control") == "no-store");
+    check_reply(CrudClient::missing_account().post("/api/todo-lists/1", "{}"),
+                405);
+
+    const auto owner = CrudClient::social();
+    const auto other = CrudClient::todo();
+    const auto list = check_reply(
+        owner.post("/api/todo-lists", R"({"title":"Private"})"), 201)[0];
+    const auto id = std::to_string(list["id"].asInt64());
+    const auto list_path = "/api/todo-lists/" + id;
+    const auto item_body = R"({"title":"Private item","list_id":)" + id + "}";
+    const auto item =
+        check_reply(owner.post("/api/todo-items", item_body), 201)[0];
+    const auto item_path =
+        "/api/todo-items/" + std::to_string(item["id"].asInt64());
+    CHECK(check_reply(other.get("/api/todo-lists"), 200, {.per_page = 20})
+              .empty());
+    CHECK(check_reply(other.get("/api/todo-lists?id=" + id), 200,
+                      {.per_page = 20})
+              .empty());
+    CHECK(check_reply(other.get("/api/todo-lists?title=Private"), 200,
+                      {.per_page = 20})
+              .empty());
+    CHECK(check_reply(other.get("/api/todo-items?list_id=" + id), 200,
+                      {.per_page = 20})
+              .empty());
+    check_reply(other.post("/api/todo-items", item_body), 400);
+    for (const auto& path : {list_path, item_path}) {
+        check_reply(other.get(path), 404);
+        check_reply(other.patch(path, R"({"title":"Changed"})"), 404);
+        check_reply(other.remove(path), 404);
+    }
+    CHECK(check_reply(owner.get(list_path), 200)[0] == list);
+    CHECK(check_reply(owner.get(item_path), 200)[0] == item);
+    check_reply(owner.remove(item_path), 200);
+    check_reply(owner.remove(list_path), 200);
+}
+
+TEST_CASE("User-scoped todo lists require the caller's own user ID",
+          "[http][todo]") {
+    using namespace crud_test;
+    const auto id = CrudClient::find_user_id("social-fixture");
+    REQUIRE(id);
+    const auto path = "/api/users/" + std::to_string(*id) + "/todo-lists";
+    check_reply(CrudClient("").get(path), 401);
+    check_reply(CrudClient::todo().get(path), 404);
+    check_reply(CrudClient::missing_account().get(path), 401);
+
+    const auto owner = CrudClient::social();
+    const auto malformed = owner.get("/api/users/bad/todo-lists");
+    check_reply(malformed, 400);
+    CHECK(malformed->getHeader("Cache-Control") == "no-store");
+    check_reply(owner.get(path + "?owner_id=1"), 400);
+
+    const auto list = check_reply(
+        owner.post("/api/todo-lists", R"({"title":"Scoped"})"), 201)[0];
+    const auto list_id = std::to_string(list["id"].asInt64());
+    const auto reply =
+        owner.get(path + "?title=Scoped&id=" + list_id + "&per_page=5");
+    CHECK(reply->getHeader("Cache-Control") == "no-store");
+    CHECK(check_reply(reply, 200, {.per_page = 5})[0] == list);
+    CHECK(
+        check_reply(owner.get(path + "?title=Different"), 200, {.per_page = 20})
+            .empty());
+    check_reply(owner.remove("/api/todo-lists/" + list_id), 200);
+}
+
+TEST_CASE("Todo endpoints reject invalid titles, parents and ownership changes",
+          "[http][todo]") {
+    using namespace crud_test;
+    const auto client = CrudClient::todo();
+    check_reply(client.post("/api/todo-lists", R"({"title":"  "})"), 400);
+    check_reply(
+        client.post("/api/todo-lists", R"({"title":"Test","owner_id":1})"),
+        400);
+    check_reply(client.post("/api/todo-lists",
+                            R"({"title":")" + std::string(121, 'a') + "\"}"),
+                400);
+    check_reply(client.get("/api/todo-lists?owner_id=1"), 400);
+    check_reply(client.get("/api/todo-items"), 400);
+    check_reply(client.get("/api/todo-items?list_id=-1"), 400);
+    check_reply(client.post("/api/todo-items",
+                            R"({"title":"Orphan","list_id":999999})"),
+                400);
 }

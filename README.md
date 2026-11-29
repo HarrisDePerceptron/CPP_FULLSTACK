@@ -119,6 +119,13 @@ posts.merge(content_routes)
     .build();
 ```
 
+Coroutine routes and CRUD groups also accept middleware functions or lambdas
+that take `const drogon::HttpRequestPtr&`. Return a response directly or through
+`drogon::Task<drogon::HttpResponsePtr>`. A null response continues the request.
+Put native middleware such as `Auth()` first. Callables run in declaration order
+after path arguments are available through `getRoutingParameters()`. CRUD runs
+them after selecting a supported method and validating its resource ID.
+
 A suffix of `""` matches the prefix itself. A suffix of `"/"` matches its
 trailing-slash form. Prefixes and route paths are template arguments, so adding
 or merging routes catches clashes at compile time. Installation also checks for
@@ -206,15 +213,7 @@ struct ProjectFields {
 };
 using ProjectRecord = DaoRecord<ProjectFields>;
 
-class ProjectDao final : public BaseDao<ProjectDao, ProjectRecord> {
-public:
-    static drogon::Task<ProjectDao> init(DatabaseBackendPtr database) {
-        return finish_initialization(ProjectDao(std::move(database)));
-    }
-
-private:
-    explicit ProjectDao(DatabaseBackendPtr database) : BaseDao(std::move(database)) {}
-};
+using ProjectDao = BaseDao<ProjectRecord>;
 
 enum class TaskStatus { draft, done };
 
@@ -230,20 +229,17 @@ struct TaskFields {
 };
 using TaskRecord = DaoRecord<TaskFields>;
 
-class TaskDao final : public BaseDao<TaskDao, TaskRecord> {
-public:
-    static drogon::Task<TaskDao> init(DatabaseBackendPtr database) {
-        return finish_initialization(TaskDao(std::move(database)));
-    }
-
-private:
-    explicit TaskDao(DatabaseBackendPtr database) : BaseDao(std::move(database)) {}
-};
+using TaskDao = BaseDao<TaskRecord>;
 
 }
 ```
 
 `Foreign<T>` is nullable by default. Use `RequiredForeign<T>` for a required reference. Referenced rows are protected from deletion while a child points to them. Plain enums need no registration. Use distinct values in the range `-128` to `127`, and treat enumerator names as stored labels. `DaoDateTime` represents a UTC time point with millisecond precision.
+
+For a DAO with custom queries, derive from `BaseDao<Record, YourDao>` and
+privately inherit the base constructor with `using BaseDao::BaseDao`.
+The inherited async `YourDao::init(database)` returns the concrete DAO after
+initializing its table.
 
 ### Connect and run queries
 
@@ -504,26 +500,32 @@ optional public `void validate() const`.
 
 ## CRUD services and routes
 
-Use `CrudService<Dao, Resource>` for resources with a standard lifecycle. Give
-the service an initialized DAO and mount its router during server startup.
+Use `CrudService<Dao>` for resources with a standard lifecycle. Give the
+service an initialized DAO and mount its router during server startup. The
+service infers JSON fields and equality filters from the record.
+
+Use `CrudExcludeFromRead`, `CrudExcludeFromCreate`, `CrudExcludeFromPatch`,
+`CrudExcludeFromFilters`, or `CrudExcludeEverywhere` with record member
+pointers to narrow the client API. For example,
+`CrudService<TodoListDao, CrudExcludeEverywhere<&TodoList::owner_id>>` lets
+server code assign the owner while keeping it out of the client API. Record
+IDs appear in responses and are managed by the server. For extra validation,
+override `validate_create` or `validate_patch` in the service.
 
 ### Mount a todo router
 
-Assume `TodoDao` stores `title` and `done`, and `TodoResource` defines the
-public JSON fields and allows filtering by `done`. In your startup coroutine,
-mount the routes before calling `server.run()`.
+Assume `TodoDao` stores a required `title` and a `done` field declared with
+`Default<bool, false>`. In your startup coroutine, mount the routes before
+calling `server.run()`.
 
 ```cpp
-using TodoService = CrudService<TodoDao, TodoResource>;
+using TodoService = CrudService<TodoDao>;
 using TodoRouter = CrudRouter<TodoService>;
 
 auto dao = co_await TodoDao::init(database);
 auto service = std::make_shared<TodoService>(std::move(dao));
-auto router = std::make_shared<TodoRouter>(service);
 
-auto todo_routes =
-    TodoRouter::routes(runtime.routes<"/api/todos">(), router);
-todo_routes.build();
+TodoRouter::route<"/api/todos">(runtime, service, Auth()).build();
 ```
 
 | Request | Behavior |
@@ -549,11 +551,13 @@ A successful PATCH returns a single item in the data array.
 ```
 
 Pass `CrudMethods{.remove = false}` as the router's second constructor argument
-to disable deletion. A disabled method returns `405` with an `Allow` header.
-Pass middleware before the router to protect the routes, for example
-`TodoRouter::routes(runtime.routes<"/api/todos">(), Auth(), router)`.
-Merge custom routes such as `/{1}/history` into the CRUD group before
-installing. CRUD reserves the collection and item paths for every method so
+to disable deletion when using instance registration. A disabled method
+returns `405` with an `Allow` header.
+Pass middleware to `TodoRouter::route<Prefix>(runtime, service, Auth())` to
+protect the generated endpoints. Chain a custom endpoint such as
+`.get<"/{1}/history">(Auth(), history)` on the same registrar to reuse the
+prefix. Use `.merge()` for independently declared route groups.
+CRUD reserves the collection and item paths for every method so
 it can return its own 405 and Allow header. Direct `mount(...)` remains
 available for registrations outside the registrar's clash checks.
 List requests use one-based `page` and `per_page` (default 20, maximum 100).
@@ -574,9 +578,10 @@ Use `api_ok(*request, item)` for single-record success and
 `400 VALIDATION_FAILED`. The optional field map stores a list of messages per
 field. The response's `X-Request-ID` header matches `meta.request_id`.
 
-### Define and customize the resource
+### Supply a custom resource policy
 
-`TodoResource` supplies the public API policy through these DTOs and static functions.
+Use `CrudService<TodoDao, TodoResource>` for custom field mappings.
+`TodoResource` supplies the DTOs and static functions below.
 
 | Policy member | Purpose |
 | --- | --- |

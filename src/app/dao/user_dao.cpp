@@ -6,12 +6,6 @@
 
 namespace APP_NAMESPACE {
 
-drogon::Task<UserDao> UserDao::init(DatabaseBackendPtr database) {
-    co_return co_await finish_initialization(UserDao(std::move(database)));
-}
-
-UserDao::UserDao(DatabaseBackendPtr database) : BaseDao(std::move(database)) {}
-
 drogon::Task<std::optional<UserRecord>>
 UserDao::find_by_username(std::string username) const& {
     auto rows = co_await find()

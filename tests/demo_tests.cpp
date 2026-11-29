@@ -188,64 +188,22 @@ static_assert(!SupportsWhere<static_cast<drogon::Task<bool> (UserDao::*)()
                              int>);
 static_assert(!SupportsFind<UserDao, decltype(where<&SampleRow::count>(1))>);
 
-template <typename Dao>
-concept HasPublicInitialize =
-    requires(Dao dao) { Dao::finish_initialization(std::move(dao)); };
+using IndexedDao = BaseDao<IndexedRecord>;
+using UntimedUserDao =
+    BaseDao<UserRecord, void, DaoOptions{.timestamps = false}>;
+using PostDao = BaseDao<PostRecord>;
 
+template <typename Fields> using ConstrainedDao = BaseDao<DaoRecord<Fields>>;
+
+static_assert(std::same_as<decltype(UserDao::init(DatabaseBackendPtr{})),
+                           drogon::Task<UserDao>>);
+static_assert(std::same_as<decltype(IndexedDao::init(DatabaseBackendPtr{})),
+                           drogon::Task<IndexedDao>>);
 static_assert(!std::constructible_from<UserDao, DatabaseBackendPtr>);
+static_assert(!std::constructible_from<IndexedDao, DatabaseBackendPtr>);
 static_assert(!std::copy_constructible<UserDao>);
-static_assert(!HasPublicInitialize<UserDao>);
-
-class IndexedDao final : public BaseDao<IndexedDao, IndexedRecord> {
-  public:
-    static drogon::Task<IndexedDao> init(DatabaseBackendPtr database) {
-        co_return co_await finish_initialization(
-            IndexedDao(std::move(database)));
-    }
-
-  private:
-    explicit IndexedDao(DatabaseBackendPtr database)
-        : BaseDao(std::move(database)) {}
-};
-
-class UntimedUserDao final : public BaseDao<UntimedUserDao, UserRecord,
-                                            DaoOptions{.timestamps = false}> {
-  public:
-    static drogon::Task<UntimedUserDao> init(DatabaseBackendPtr database) {
-        co_return co_await finish_initialization(
-            UntimedUserDao(std::move(database)));
-    }
-
-  private:
-    explicit UntimedUserDao(DatabaseBackendPtr database)
-        : BaseDao(std::move(database)) {}
-};
-
-class PostDao final : public BaseDao<PostDao, PostRecord> {
-  public:
-    static drogon::Task<PostDao> init(DatabaseBackendPtr database) {
-        co_return co_await finish_initialization(PostDao(std::move(database)));
-    }
-
-  private:
-    explicit PostDao(DatabaseBackendPtr database)
-        : BaseDao(std::move(database)) {}
-};
-
-template <typename Fields>
-class ConstrainedDao final
-    : public BaseDao<ConstrainedDao<Fields>, DaoRecord<Fields>> {
-    using Base = BaseDao<ConstrainedDao<Fields>, DaoRecord<Fields>>;
-
-  public:
-    static drogon::Task<ConstrainedDao> init(DatabaseBackendPtr database) {
-        return Base::finish_initialization(ConstrainedDao(std::move(database)));
-    }
-
-  private:
-    explicit ConstrainedDao(DatabaseBackendPtr database)
-        : Base(std::move(database)) {}
-};
+static_assert(std::move_constructible<UserDao>);
+static_assert(std::move_constructible<IndexedDao>);
 
 template <auto... Members>
 concept SupportsCompositeUnique =
@@ -327,16 +285,7 @@ TEST_CASE("Composite uniqueness rolls back on duplicates and reuses equivalent "
     CHECK(drogon::sync_wait(dao.find_by_id(1).collect()));
 }
 
-class ComposedDao final : public BaseDao<ComposedDao, ComposedRecord> {
-  public:
-    static drogon::Task<ComposedDao> init(DatabaseBackendPtr database) {
-        return finish_initialization(ComposedDao(std::move(database)));
-    }
-
-  private:
-    explicit ComposedDao(DatabaseBackendPtr database)
-        : BaseDao(std::move(database)) {}
-};
+using ComposedDao = BaseDao<ComposedRecord>;
 
 TEST_CASE("Nested field annotations preserve uniqueness and foreign loading",
           "[users]") {
@@ -1664,19 +1613,7 @@ TEST_CASE("Soft deletion on an existing untimed table migrates and rolls back "
 }
 
 template <typename Status>
-class StatusDao final
-    : public BaseDao<StatusDao<Status>, DaoRecord<StatusFields<Status>>> {
-    using Base = BaseDao<StatusDao<Status>, DaoRecord<StatusFields<Status>>>;
-
-  public:
-    static drogon::Task<StatusDao> init(DatabaseBackendPtr database) {
-        return Base::finish_initialization(StatusDao(std::move(database)));
-    }
-
-  private:
-    explicit StatusDao(DatabaseBackendPtr database)
-        : Base(std::move(database)) {}
-};
+using StatusDao = BaseDao<DaoRecord<StatusFields<Status>>>;
 
 TEST_CASE("DAO reflects plain enums and enforces their stored labels",
           "[users]") {

@@ -11,6 +11,15 @@
 
 namespace APP_NAMESPACE {
 
+drogon::Task<TodoServices>
+initialize_todo_services(DatabaseBackendPtr database) {
+    auto lists =
+        std::make_shared<TodoListService>(co_await TodoListDao::init(database));
+    auto items = std::make_shared<TodoItemService>(
+        co_await TodoItemDao::init(database), lists);
+    co_return TodoServices{std::move(lists), std::move(items)};
+}
+
 drogon::Task<std::shared_ptr<Services>>
 initialize_services(DatabaseBackendPtr database, const Config& config,
                     const ServerRuntime& runtime) {
@@ -18,9 +27,11 @@ initialize_services(DatabaseBackendPtr database, const Config& config,
     auto posts = co_await SocialPostDao::init(database);
     auto comments = co_await SocialCommentDao::init(database);
     auto likes = co_await SocialLikeDao::init(database);
+    auto todos = co_await initialize_todo_services(database);
     auto services = std::make_shared<Services>(
         UserService(std::move(users), PasswordHasher(runtime.workers())),
-        SocialService(std::move(posts), std::move(comments), std::move(likes)));
+        SocialService(std::move(posts), std::move(comments), std::move(likes)),
+        std::move(todos));
     if (!config.test_user.empty()) {
         co_await services->users.configure_demo(config.test_user,
                                                 config.test_password);

@@ -7,6 +7,7 @@ void register_app_routes(ServerRuntime& runtime,
     register_demo_routes(runtime);
     register_auth_routes(runtime, services);
     register_social_routes(runtime, services);
+    register_todo_routes(runtime, services);
     register_upload_routes(runtime);
     register_content_routes(runtime);
 }

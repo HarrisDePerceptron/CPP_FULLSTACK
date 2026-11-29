@@ -4,17 +4,18 @@
 
 namespace APP_NAMESPACE {
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::finish_initialization(Derived dao)
-    -> drogon::Task<Derived> {
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::init(DatabaseBackendPtr database)
+    -> drogon::Task<Dao> {
+    Dao dao(std::move(database));
     auto& base = static_cast<BaseDao&>(dao);
     co_await base.database_->initialize_table(
         base.table_name_, std::move(base.schema_), composite_uniqueness());
     co_return std::move(dao);
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-BaseDao<Derived, Record, options>::BaseDao(DatabaseBackendPtr database)
+template <typename Record, typename Derived, DaoOptions options>
+BaseDao<Record, Derived, options>::BaseDao(DatabaseBackendPtr database)
     : database_(std::move(database)), table_name_(Fields::table_name),
       table_(detail::quote_identifier(table_name_)) {
     if (!database_)
@@ -71,9 +72,9 @@ BaseDao<Derived, Record, options>::BaseDao(DatabaseBackendPtr database)
         insert_ += " (" + columns + ") VALUES (" + placeholders + ")";
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto... members>
-auto BaseDao<Derived, Record, options>::add_composite_unique(
+auto BaseDao<Record, Derived, options>::add_composite_unique(
     CompositeUniqueness& constraints, CompositeUnique<members...>) -> void {
     static_assert(
         (std::same_as<Fields,
@@ -83,9 +84,9 @@ auto BaseDao<Derived, Record, options>::add_composite_unique(
     constraints.push_back({std::string(glz::get_name<members>())...});
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <typename... Constraints>
-auto BaseDao<Derived, Record, options>::add_composite_unique(
+auto BaseDao<Record, Derived, options>::add_composite_unique(
     CompositeUniqueness& result, const std::tuple<Constraints...>& constraints)
     -> void {
     std::apply(
@@ -95,8 +96,8 @@ auto BaseDao<Derived, Record, options>::add_composite_unique(
         constraints);
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::composite_uniqueness()
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::composite_uniqueness()
     -> CompositeUniqueness {
     CompositeUniqueness result;
     if constexpr (requires { Fields::constraints; }) {
@@ -105,9 +106,9 @@ auto BaseDao<Derived, Record, options>::composite_uniqueness()
     return result;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <std::size_t index>
-auto BaseDao<Derived, Record, options>::add_field() -> void {
+auto BaseDao<Record, Derived, options>::add_field() -> void {
     constexpr auto name = names_[index];
     static_assert(name != "deleted_at" && !timestamp_name(name) &&
                       (!Record::generated_id || name != "id"),
@@ -136,9 +137,9 @@ auto BaseDao<Derived, Record, options>::add_field() -> void {
     schema_.push_back(std::move(field));
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <std::size_t... index>
-auto BaseDao<Derived, Record, options>::build_schema(
+auto BaseDao<Record, Derived, options>::build_schema(
     std::index_sequence<index...>) -> void {
     (add_field<index>(), ...);
     if constexpr (Record::generated_id) {

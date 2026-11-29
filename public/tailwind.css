@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "../views/*.csp";
 @source "./social.js";
+@source "./todos.js";
 
 @theme {
     --color-ink: #f1f1f1;
@@ -64,5 +65,9 @@
     .timeline-action[aria-pressed="true"] svg { fill: currentColor; }
     .composer-counter { @apply text-xs tabular-nums text-muted; }
     .composer-counter[data-invalid="true"] { @apply text-danger; }
+    .todo-list-button {
+        @apply min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium wrap-anywhere hover:bg-hover;
+    }
+    .todo-list-button[aria-current="true"] { @apply bg-moss/15 font-semibold text-moss; }
     .secondary { @apply rounded-lg border border-rule px-4 py-2.5 text-sm font-semibold enabled:hover:border-moss enabled:hover:bg-hover; }
 }

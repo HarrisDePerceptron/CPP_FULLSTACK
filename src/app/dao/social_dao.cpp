@@ -3,22 +3,6 @@
 
 namespace APP_NAMESPACE {
 
-drogon::Task<SocialPostDao> SocialPostDao::init(DatabaseBackendPtr database) {
-    co_return co_await finish_initialization(
-        SocialPostDao(std::move(database)));
-}
-
-drogon::Task<SocialCommentDao>
-SocialCommentDao::init(DatabaseBackendPtr database) {
-    co_return co_await finish_initialization(
-        SocialCommentDao(std::move(database)));
-}
-
-drogon::Task<SocialLikeDao> SocialLikeDao::init(DatabaseBackendPtr database) {
-    co_return co_await finish_initialization(
-        SocialLikeDao(std::move(database)));
-}
-
 drogon::Task<PagedResult<PostView>>
 SocialPostDao::feed(std::int64_t user, PageQuery page,
                     std::optional<std::int64_t> author) const& {

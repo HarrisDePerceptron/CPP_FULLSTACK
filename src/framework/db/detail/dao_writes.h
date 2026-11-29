@@ -4,8 +4,8 @@
 
 namespace APP_NAMESPACE {
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::create_record(TransactionScope tx,
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::create_record(TransactionScope tx,
                                                       Record record) const
     -> drogon::Task<Id> {
     check_id<true>(record);
@@ -14,16 +14,16 @@ auto BaseDao<Derived, Record, options>::create_record(TransactionScope tx,
     co_return detail::read_scalar<Id>(result[0][0]);
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto conflict_key>
-auto BaseDao<Derived, Record, options>::conflict_target() -> std::string {
+auto BaseDao<Record, Derived, options>::conflict_target() -> std::string {
     return " ON CONFLICT (" +
            detail::quote_identifier(glz::get_name<conflict_key>()) + ")";
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto conflict_key>
-auto BaseDao<Derived, Record, options>::insert_absent(TransactionScope tx,
+auto BaseDao<Record, Derived, options>::insert_absent(TransactionScope tx,
                                                       Record record) const
     -> drogon::Task<bool> {
     check_id<true>(record);
@@ -32,9 +32,9 @@ auto BaseDao<Derived, Record, options>::insert_absent(TransactionScope tx,
     co_return result.affectedRows() != 0;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <auto conflict_key, auto... members>
-auto BaseDao<Derived, Record, options>::upsert_record(TransactionScope tx,
+auto BaseDao<Record, Derived, options>::upsert_record(TransactionScope tx,
                                                       Record record) const
     -> drogon::Task<Id> {
     check_id<true>(record);
@@ -52,8 +52,8 @@ auto BaseDao<Derived, Record, options>::upsert_record(TransactionScope tx,
     co_return detail::read_scalar<Id>(result[0][0]);
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::patch_record(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::patch_record(
     TransactionScope tx, Id id, std::vector<PatchAssignment> fields) const
     -> drogon::Task<bool> {
     if (fields.empty())
@@ -74,8 +74,8 @@ auto BaseDao<Derived, Record, options>::patch_record(
     co_return result.affectedRows() != 0;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::update_record(TransactionScope tx,
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::update_record(TransactionScope tx,
                                                       Record record) const
     -> drogon::Task<bool> {
     check_id<false>(record);
@@ -83,8 +83,8 @@ auto BaseDao<Derived, Record, options>::update_record(TransactionScope tx,
     co_return result.affectedRows() != 0;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::write_batch(TransactionScope tx,
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::write_batch(TransactionScope tx,
                                                     BatchCallback work) const
     -> drogon::Task<> {
     if (tx)
@@ -92,8 +92,8 @@ auto BaseDao<Derived, Record, options>::write_batch(TransactionScope tx,
     return database_->transaction(std::move(work));
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::create_batch(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::create_batch(
     TransactionScope tx, std::vector<Record> records) const
     -> drogon::Task<std::vector<Id>> {
     std::vector<Id> ids;
@@ -108,8 +108,8 @@ auto BaseDao<Derived, Record, options>::create_batch(
     co_return ids;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::update_batch(
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::update_batch(
     TransactionScope tx, std::vector<Record> records) const
     -> drogon::Task<bool> {
     if (records.empty())
@@ -128,8 +128,8 @@ auto BaseDao<Derived, Record, options>::update_batch(
     co_return true;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::delete_batch(TransactionScope tx,
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::delete_batch(TransactionScope tx,
                                                      std::vector<Id> ids,
                                                      bool soft) const
     -> drogon::Task<std::int64_t> {
@@ -149,8 +149,8 @@ auto BaseDao<Derived, Record, options>::delete_batch(TransactionScope tx,
     co_return changed;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::delete_record(TransactionScope tx,
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::delete_record(TransactionScope tx,
                                                       Id id) const
     -> drogon::Task<bool> {
     const auto result = co_await execute(
@@ -159,8 +159,8 @@ auto BaseDao<Derived, Record, options>::delete_record(TransactionScope tx,
     co_return result.affectedRows() != 0;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
-auto BaseDao<Derived, Record, options>::set_deleted(TransactionScope tx, Id id,
+template <typename Record, typename Derived, DaoOptions options>
+auto BaseDao<Record, Derived, options>::set_deleted(TransactionScope tx, Id id,
                                                     bool deleted) const
     -> drogon::Task<bool> {
     const std::string value(deleted ? database_->current_timestamp_sql()
@@ -175,9 +175,9 @@ auto BaseDao<Derived, Record, options>::set_deleted(TransactionScope tx, Id id,
     co_return result.affectedRows() != 0;
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <bool insert>
-auto BaseDao<Derived, Record, options>::check_id(const Record& record) -> void {
+auto BaseDao<Record, Derived, options>::check_id(const Record& record) -> void {
     if constexpr (Record::generated_id) {
         if (record.id.has_value() == insert) {
             throw std::invalid_argument(
@@ -187,9 +187,9 @@ auto BaseDao<Derived, Record, options>::check_id(const Record& record) -> void {
     }
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <std::size_t index, typename Field>
-auto BaseDao<Derived, Record, options>::update_value(const Record& record,
+auto BaseDao<Record, Derived, options>::update_value(const Record& record,
                                                      Field& field)
     -> decltype(auto) {
     if constexpr (Value<index>::nullable) {
@@ -202,9 +202,9 @@ auto BaseDao<Derived, Record, options>::update_value(const Record& record,
     }
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <std::size_t index>
-auto BaseDao<Derived, Record, options>::update_flag(const Record& record)
+auto BaseDao<Record, Derived, options>::update_flag(const Record& record)
     -> auto {
     if constexpr (Value<index>::nullable)
         return std::tuple{record.is_column_loaded(names_[index])};
@@ -212,9 +212,9 @@ auto BaseDao<Derived, Record, options>::update_flag(const Record& record)
         return std::tuple{};
 }
 
-template <typename Derived, typename Record, DaoOptions options>
+template <typename Record, typename Derived, DaoOptions options>
 template <bool insert>
-auto BaseDao<Derived, Record, options>::write_record(TransactionScope tx,
+auto BaseDao<Record, Derived, options>::write_record(TransactionScope tx,
                                                      const std::string& sql,
                                                      Record& record) const
     -> drogon::Task<drogon::orm::Result> {
