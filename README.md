@@ -4,23 +4,87 @@ A C++26 web application starter built with Drogon and Xmake.
 
 ## Getting started
 
-Start the app with either [development setup](#development), then try `GET /status`.
+This Books API example shows how a request reaches SQLite through a route,
+a service, and a DAO. The excerpts use the app's `APP_NAMESPACE`.
 
-```sh
-curl http://127.0.0.1:8080/status
-```
-
-Use port `8081` for Docker development. The route returns a JSON response
-containing `ok: true`. [Source](src/app/server/routes/status.cpp)
+**Record and DAO** · `src/app/dao/records/book_record.h`
 
 ```cpp
-drogon::Task<drogon::HttpResponsePtr> status(drogon::HttpRequestPtr request) {
-    co_return api_ok(*request, std::map<std::string, bool>{{"ok", true}});
+struct BookFields {
+    static constexpr std::string_view table_name = "books";
+    Unique<std::string> title;
+};
+
+using Book = DaoRecord<BookFields>;
+using BookDao = BaseDao<Book>;
+```
+
+**Service** · `src/app/services/book_service.h`
+
+The service owns the DAO and returns book titles with paging metadata.
+
+```cpp
+class BookService {
+  public:
+    explicit BookService(BookDao books) : books_(std::move(books)) {}
+
+    drogon::Task<PagedResult<std::string>> list(PageQuery page) const {
+        auto rows = co_await books_.find().page(page).collect();
+        co_return std::move(rows).map(
+            [](const Book& book) { return book.title.value; });
+    }
+
+  private:
+    BookDao books_;
+};
+```
+
+**Route** · `src/app/server/routes/books.h`
+
+The handler awaits the service and returns the result as JSON.
+
+```cpp
+inline drogon::Task<drogon::HttpResponsePtr>
+list_books(std::shared_ptr<const BookService> service,
+           drogon::HttpRequestPtr request) {
+    auto books = co_await service->list(read_page(*request));
+    co_return api_ok(*request, std::move(books));
 }
 
-void register_demo_routes(ServerRuntime& runtime) {
-    runtime.routes().get<"/status">(status).build();
+inline void register_book_routes(ServerRuntime& runtime,
+                                 std::shared_ptr<const BookService> service) {
+    runtime.routes()
+        .with(std::move(service))
+        .get<"/api/books">(list_books)
+        .build();
 }
+```
+
+**Startup**
+
+The async setup callback opens SQLite, initializes the DAO, seeds one book,
+and registers the route before the server accepts requests. [Startup code](src/app/server/server.h)
+
+```cpp
+auto database = co_await open_sqlite_database(runtime.config().database_path);
+auto books = co_await BookDao::init(database);
+Book seed{{"The Hobbit"}};
+co_await books.insert_if_absent<&Book::title>(std::move(seed));
+register_book_routes(
+    runtime, std::make_shared<BookService>(std::move(books)));
+```
+
+With the Books route wired up, start the app using the [native commands](#native)
+and call the endpoint.
+
+```sh
+curl -fsS http://127.0.0.1:8080/api/books
+```
+
+The response includes these fields along with paging and request metadata.
+
+```json
+{"success": true, "data": ["The Hobbit"]}
 ```
 
 ## Development
