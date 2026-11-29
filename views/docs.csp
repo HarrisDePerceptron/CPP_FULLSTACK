@@ -1,0 +1,106 @@
+<%inc
+#include <string_view>
+#include <utility>
+#include <vector>
+%>
+<%c++
+using Links = std::vector<std::pair<std::string, std::string_view>>;
+const auto& chapters = @@.get<Links>("chapters");
+const auto& outline = @@.get<Links>("outline");
+const auto number = @@.get<std::size_t>("chapter_number");
+const auto render_chapters = [&] {
+    $$ << "<ul class=\"docs-chapters\">";
+    for (std::size_t index = 0; index < chapters.size(); ++index) {
+        const auto& [url, title] = chapters[index];
+        $$ << "<li><a href=\"" << url << "\"";
+        if (index + 1 == number)
+            $$ << " aria-current=\"page\"";
+        $$ << ">" << drogon::HttpViewData::htmlTranslate(title) << "</a></li>";
+    }
+    $$ << "</ul>";
+};
+const auto render_outline = [&] {
+    $$ << "<ul class=\"docs-outline\">";
+    for (const auto& [url, title] : outline) {
+        $$ << "<li><a href=\"" << url << "\">"
+           << drogon::HttpViewData::htmlTranslate(title) << "</a></li>";
+    }
+    $$ << "</ul>";
+};
+%>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>[[chapter_title]] · App Template</title>
+    <script src="[[public_url_prefix]]theme.js"></script>
+    <link rel="stylesheet" href="[[public_url_prefix]]demo.css">
+</head>
+<body class="docs-page antialiased">
+    <a class="docs-skip" href="#main-content">Skip to content</a>
+    <header class="docs-header">
+        <div class="docs-header-inner">
+            <a class="docs-brand" href="/docs">App Template <span>Docs</span></a>
+            <div class="docs-header-actions">
+                <a href="/" class="feed-text-action">Demo</a>
+                <button type="button" role="switch" aria-checked="true" class="theme-switch" data-theme-switch hidden>
+                    <span class="theme-track" aria-hidden="true"></span>
+                    Dark mode
+                </button>
+            </div>
+        </div>
+    </header>
+    <div class="docs-layout">
+        <nav class="docs-sidebar" aria-label="Chapters">
+            <p class="docs-nav-label">Documentation</p>
+            <%c++ render_chapters(); %>
+        </nav>
+
+        <main id="main-content" class="docs-main" tabindex="-1">
+            <div class="docs-mobile-navigation">
+                <details>
+                    <summary>Chapters</summary>
+                    <nav aria-label="Chapters">
+                        <%c++ render_chapters(); %>
+                    </nav>
+                </details>
+                <%c++ if (!outline.empty()) { %>
+                <details>
+                    <summary>On this page</summary>
+                    <nav aria-label="On this page">
+                        <%c++ render_outline(); %>
+                    </nav>
+                </details>
+                <%c++ } %>
+            </div>
+            <article class="docs-article" aria-labelledby="chapter-title">
+                <h1 id="chapter-title">[[chapter_title]]</h1>
+                <div class="docs-prose">[[chapter_html]]</div>
+            </article>
+
+            <nav class="docs-pagination" aria-label="Previous and next chapters">
+                <%c++ if (number > 1) { const auto& previous = chapters[number - 2]; %>
+                <a rel="prev" href="{%previous.first%}">
+                    <span>Previous</span>
+                    {%drogon::HttpViewData::htmlTranslate(previous.second)%}
+                </a>
+                <%c++ } %>
+                <%c++ if (number < chapters.size()) { const auto& next = chapters[number]; %>
+                <a rel="next" href="{%next.first%}">
+                    <span>Next</span>
+                    {%drogon::HttpViewData::htmlTranslate(next.second)%}
+                </a>
+                <%c++ } %>
+            </nav>
+        </main>
+
+        <%c++ if (!outline.empty()) { %>
+        <nav class="docs-toc" aria-label="On this page">
+            <p class="docs-nav-label">On this page</p>
+            <%c++ render_outline(); %>
+        </nav>
+        <%c++ } %>
+    </div>
+</body>
+</html>

@@ -20,9 +20,10 @@ curl -fsSL https://xmake.io/shget.text | bash
 
 Open a new shell after installation and run `xmake --version`. For package-manager alternatives, see the [Xmake installation guide](https://xmake.io/guide/quick-start.html#installation).
 
-Use a C++26 compiler and standard library with `std::println` support. The first build needs network access or a populated Xmake package cache. From the project root, run:
+Use a C++26 compiler and standard library with `std::println` support. The first build needs network access or a populated Xmake package cache. The default build also uses Node.js and npm to render the documentation. From the project root, run:
 
 ```sh
+npm ci
 xmake f -m debug
 xmake
 xmake run app_server
@@ -47,6 +48,13 @@ xmake run app_tests '[config]'
 ```
 
 Other test tags include `[social]`, `[crud]`, `[http]`, `[upload]`, and `[content]`.
+
+## Built-in documentation
+
+Open `/docs` for the guide. Chapter sources live in `docs/` and use
+`<number>_<Title_With_Underscores>.md` filenames. The build embeds their
+rendered HTML in the server. Configure with `xmake f --docs=n` for a build
+without the docs routes or their Node.js build dependency.
 
 ## Enable or disable sanitizers
 

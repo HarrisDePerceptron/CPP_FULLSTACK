@@ -269,8 +269,12 @@ class RouteRegistrar {
             },
             dependencies_);
 
-        // Drogon inspects the callable signature to bind URL parameters.
-        return [&]<std::size_t... I>(std::index_sequence<I...>) {
+        // Preserve the signature Drogon uses to bind URL parameters. Erase the
+        // registrar's template arguments from the type Drogon logs.
+        return [&]<std::size_t... I>(std::index_sequence<I...>)
+                   -> std::function<Result(
+                       drogon::HttpRequestPtr,
+                       std::tuple_element_t<count + 1 + I, Arguments>...)> {
             if constexpr (has_callables) {
                 static_assert(std::same_as<Result, detail::RouteMiddlewareTask>,
                               "Callable middleware requires a "

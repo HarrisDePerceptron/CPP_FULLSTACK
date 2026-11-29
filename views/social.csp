@@ -25,6 +25,9 @@
                     <p id="viewer" class="wrap-anywhere text-sm font-medium" role="status"></p>
                 </div>
                 <a href="/todos" class="feed-text-action self-start">Todos</a>
+                <%c++ if (@@.get<bool>("docs_enabled")) { %>
+                <a href="/docs" class="feed-text-action self-start">Documentation</a>
+                <%c++ } %>
                 <button id="sign-out" type="button" class="feed-text-action self-start" disabled>Sign out</button>
                 <p id="account-feedback" role="status" class="text-sm text-danger empty:hidden"></p>
                 <button type="button" role="switch" aria-checked="true" class="theme-switch self-start lg:mt-auto" data-theme-switch hidden>

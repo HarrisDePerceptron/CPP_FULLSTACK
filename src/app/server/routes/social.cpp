@@ -75,6 +75,9 @@ HttpResponsePtr render_page(const std::string& view,
                             const std::string& public_url_prefix) {
     HttpViewData data;
     data.insert("public_url_prefix", public_url_prefix);
+#ifdef APP_INCLUDE_DOCS
+    data.insert("docs_enabled", true);
+#endif
     return no_store(HttpResponse::newHttpViewResponse(view, data));
 }
 

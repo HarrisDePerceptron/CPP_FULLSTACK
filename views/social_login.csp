@@ -10,6 +10,9 @@
 </head>
 <body class="antialiased">
     <header class="absolute right-0 top-0 z-10 px-4 py-3 sm:px-7">
+        <%c++ if (@@.get<bool>("docs_enabled")) { %>
+        <a href="/docs" class="feed-text-action">Documentation</a>
+        <%c++ } %>
         <button type="button" role="switch" aria-checked="true" class="theme-switch" data-theme-switch hidden>
             <span class="theme-track" aria-hidden="true"></span>
             Dark mode

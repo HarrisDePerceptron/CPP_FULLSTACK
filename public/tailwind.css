@@ -71,3 +71,87 @@
     .todo-list-button[aria-current="true"] { @apply bg-moss/15 font-semibold text-moss; }
     .secondary { @apply rounded-lg border border-rule px-4 py-2.5 text-sm font-semibold enabled:hover:border-moss enabled:hover:bg-hover; }
 }
+
+@layer components {
+    .docs-page { --docs-header-height: 4.25rem; }
+    .docs-header {
+        @apply sticky top-0 z-10 border-b border-rule bg-sheet/95;
+        backdrop-filter: blur(12px);
+    }
+    .docs-header-inner {
+        @apply mx-auto flex items-center justify-between gap-3 px-4 sm:px-8;
+        max-width: 88rem;
+        min-height: var(--docs-header-height);
+    }
+    .docs-brand { @apply inline-flex flex-wrap items-baseline gap-x-2 font-bold tracking-tight; }
+    .docs-brand span { @apply text-sm font-semibold text-moss; }
+    .docs-header-actions { @apply flex shrink-0 items-center gap-1 sm:gap-3; }
+    .docs-skip { @apply sr-only; }
+    .docs-skip:focus {
+        @apply not-sr-only fixed top-2 left-2 z-20 rounded-lg bg-paper px-4 py-2;
+    }
+    .docs-layout {
+        @apply mx-auto grid items-start gap-8 px-4 pb-16 sm:px-8;
+        max-width: 88rem;
+    }
+    .docs-main { @apply min-w-0; }
+    .docs-sidebar, .docs-toc { @apply hidden; }
+    .docs-nav-label { @apply mb-3 text-xs font-semibold tracking-wide text-muted uppercase; }
+    .docs-chapters, .docs-outline { @apply space-y-1; }
+    .docs-chapters a, .docs-outline a {
+        @apply block rounded-md px-3 py-2 text-sm leading-snug text-muted hover:bg-hover hover:text-ink;
+    }
+    .docs-chapters a[aria-current="page"] { @apply bg-moss/10 font-semibold text-moss; }
+    .docs-outline { @apply border-l border-rule; }
+    .docs-outline a { @apply ml-1; }
+    .docs-mobile-navigation { @apply grid gap-2 border-b border-rule py-4 sm:grid-cols-2; }
+    .docs-mobile-navigation details { @apply min-w-0 rounded-lg border border-rule bg-paper; }
+    .docs-mobile-navigation summary { @apply cursor-pointer px-3 py-2 text-sm font-semibold; }
+    .docs-mobile-navigation nav { @apply p-2 pt-0; }
+
+    .docs-article { @apply pt-7 sm:pt-10; }
+    .docs-article > h1 { @apply mb-5 text-3xl font-bold tracking-tight sm:text-5xl; }
+    .docs-prose { @apply text-base leading-relaxed text-muted wrap-anywhere; }
+    .docs-prose > :first-child { @apply mt-0; }
+    .docs-prose :is(h2, h3, h4, h5, h6) {
+        @apply mt-8 mb-3 font-semibold tracking-tight text-ink;
+        scroll-margin-top: calc(var(--docs-header-height) + 1.25rem);
+    }
+    .docs-prose h2 { @apply border-b border-rule pb-2 text-2xl; }
+    .docs-prose h3 { @apply text-xl; }
+    .docs-prose p { @apply my-4; }
+    .docs-prose a { @apply font-medium text-moss underline decoration-moss/45 underline-offset-4 hover:decoration-moss; }
+    .docs-prose strong { @apply font-semibold text-ink; }
+    .docs-prose ul { @apply my-4 list-disc pl-6; }
+    .docs-prose ol { @apply my-4 list-decimal pl-6; }
+    .docs-prose li { @apply my-1; }
+    .docs-prose :not(pre) > code { @apply rounded bg-paper px-1.5 py-0.5 text-sm text-ink; }
+    .docs-prose pre {
+        @apply my-5 overflow-x-auto rounded-xl border border-rule bg-paper px-4 py-3 text-sm text-ink;
+        overflow-wrap: normal;
+    }
+    .docs-prose table { @apply my-5 w-full border-collapse text-left text-sm; }
+    .docs-prose :is(th, td) { @apply border-b border-rule px-3 py-2 align-top; }
+    .docs-prose th { @apply bg-paper font-semibold text-ink; }
+    .docs-prose blockquote { @apply my-4 border-l-2 border-moss/45 pl-4; }
+    .docs-pagination { @apply mt-12 grid gap-3 border-t border-rule pt-5 sm:grid-cols-2; }
+    .docs-pagination a {
+        @apply block rounded-xl border border-rule px-4 py-3 font-semibold text-ink hover:border-moss hover:bg-paper;
+    }
+    .docs-pagination span { @apply mb-1 block text-xs font-medium text-muted; }
+    .docs-pagination a[rel="next"] { @apply text-right sm:col-start-2; }
+
+    @media (min-width: 64rem) {
+        .docs-layout { grid-template-columns: 13rem minmax(0, 1fr) 10rem; }
+        .docs-sidebar, .docs-toc {
+            @apply sticky block overflow-y-auto pt-10;
+            top: var(--docs-header-height);
+            max-height: calc(100dvh - var(--docs-header-height));
+        }
+        .docs-sidebar { @apply border-r border-rule pr-4; }
+        .docs-mobile-navigation { @apply hidden; }
+    }
+    @media (min-width: 80rem) {
+        .docs-layout { grid-template-columns: 15rem minmax(0, 1fr) 12rem; }
+    }
+}

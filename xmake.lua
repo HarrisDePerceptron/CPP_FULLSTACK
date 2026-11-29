@@ -27,6 +27,12 @@ set_showmenu(true)
 set_description("Enable AddressSanitizer and UndefinedBehaviorSanitizer for project targets")
 option_end()
 
+option("docs")
+set_default(true)
+set_showmenu(true)
+set_description("Compile the built-in documentation site")
+option_end()
+
 rule("app.sanitizers")
 on_load(function(target)
 	if has_config("sanitizers") then
@@ -93,6 +99,38 @@ set_kind("static")
 add_files("src/app/**.cpp")
 add_deps("template_core", { public = true })
 add_deps("format_cpp")
+if has_config("docs") then
+	add_defines("APP_INCLUDE_DOCS")
+	on_load(function(target)
+		target:add("includedirs", path.join(target:autogendir(), "docs"))
+	end)
+	before_build(function(target)
+		import("core.project.depend")
+		import("lib.detect.find_tool")
+
+		local root = os.projectdir()
+		local source = path.join(root, "docs")
+		local script = path.join(root, "scripts", "build_docs.mjs")
+		local output = path.join(target:autogendir(), "docs", "docs_content.h")
+		local files = os.files(path.join(source, "*.md"))
+		table.sort(files)
+		table.join2(files, {script, path.join(root, "package-lock.json")})
+		depend.on_changed(function()
+			local node = find_tool("node")
+			assert(node, "Install Node.js and run npm ci, or configure with --docs=n.")
+			assert(os.isfile(path.join(root, "node_modules", "markdown-it", "package.json")),
+				"Run npm ci to build the documentation, or configure with --docs=n.")
+			cprint("${color.build.target}Embedding documentation chapters")
+			os.vrunv(node.program, {script, source, output})
+		end, {
+			files = files,
+			dependfile = output .. ".d",
+			changed = not os.isfile(output),
+		})
+	end)
+else
+	remove_files("src/app/server/routes/docs.cpp")
+end
 
 rule("drogon.view")
 set_extensions(".csp")
@@ -119,6 +157,9 @@ add_files("src/main.cpp")
 add_rules("drogon.view")
 add_packages("drogon")
 add_files("views/*.csp")
+if not has_config("docs") then
+	remove_files("views/docs.csp")
+end
 add_deps("app_core", "format_cpp")
 set_rundir("$(projectdir)")
 
