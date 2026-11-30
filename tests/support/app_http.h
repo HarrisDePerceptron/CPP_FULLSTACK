@@ -1,5 +1,8 @@
 #pragma once
 
+#include "app/dao/records/user_records.h"
+#include "framework/auth/tokens.h"
+
 #include <drogon/HttpClient.h>
 
 drogon::HttpResponsePtr e2e_request(const drogon::HttpRequestPtr& request);
@@ -18,3 +21,13 @@ struct E2eAccount {
 };
 
 const E2eAccount& e2e_account();
+
+struct E2eFixtureAccount {
+    APP_NAMESPACE::UserRecord::Id id;
+    std::string token;
+};
+
+APP_NAMESPACE::Tokens e2e_tokens();
+E2eFixtureAccount e2e_seed_account(std::string username);
+void e2e_set_roles(APP_NAMESPACE::UserRecord::Id id,
+                   std::vector<APP_NAMESPACE::Role> roles);

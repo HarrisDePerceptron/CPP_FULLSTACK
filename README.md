@@ -124,10 +124,11 @@ Both development setups use `test_user` / `test_password` for the local demo.
 Run both Catch2 suites with `xmake test --output-on-failure`. Xmake can run the
 two executables in parallel. Catch2 runs cases in each executable one at a time.
 
-- `app_tests` covers database, service, and HTTP integration behavior.
-- `app_e2e_tests` starts the real app through `serve()` on the first request.
-  Cases share one temporary database, and authenticated cases reuse one signup
-  and login.
+- `app_tests` covers database and service behavior and uses synthetic HTTP
+  routes to test framework routing, CRUD, and middleware.
+- `app_e2e_tests` covers the real app endpoints in `tests/e2e/`. It starts the
+  app through `serve()` on the first request. Most authenticated cases share one
+  account and login.
 
 Run a focused group with its Catch2 tag.
 
@@ -155,8 +156,8 @@ TEST_CASE("GET /api/books returns the seeded book", "[e2e][books]") {
 }
 ```
 
-Run the Books case with `xmake run app_e2e_tests '[books]'`. CI also runs a
-[Docker Compose smoke test](docs/9_Development.md#container-ci-and-releases).
+Run the Books case with `xmake run app_e2e_tests '[books]'`. See the
+[Testing guide](docs/10_Testing.md) for where to add tests and how CI runs them.
 
 ## Project layout
 
