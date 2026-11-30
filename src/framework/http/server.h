@@ -2,6 +2,7 @@
 
 #include "app_namespace.h"
 #include "framework/storage/uploads.h"
+#include "framework/support/workers.h"
 
 #include <drogon/utils/coroutine.h>
 
@@ -31,6 +32,8 @@ struct ServerConfig {
     std::string uploads_subdirectory = "uploads";
     std::string request_cache_subdirectory = "request-cache";
     std::size_t max_upload_bytes = APP_NAMESPACE::max_upload_bytes;
+    std::size_t worker_threads = Workers::default_thread_count;
+    std::size_t worker_queue_capacity = Workers::default_queue_capacity;
 
     void validate() const;
 };
@@ -44,6 +47,8 @@ struct ResolvedServerConfig {
     std::string public_url_prefix;
     std::size_t max_upload_bytes;
     std::size_t max_request_bytes;
+    std::size_t worker_threads = Workers::default_thread_count;
+    std::size_t worker_queue_capacity = Workers::default_queue_capacity;
 };
 
 using ServerSetup = std::function<drogon::Task<>(ServerRuntime&)>;

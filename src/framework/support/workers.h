@@ -6,6 +6,7 @@
 
 #include <condition_variable>
 #include <coroutine>
+#include <cstddef>
 #include <exception>
 #include <functional>
 #include <mutex>
@@ -27,13 +28,21 @@ class WorkersBusy : public std::runtime_error {
 
 class Workers {
   public:
-    Workers() {
+    static constexpr std::size_t default_thread_count = 4;
+    static constexpr std::size_t default_queue_capacity = 32;
+
+    Workers() : Workers(default_thread_count, default_queue_capacity) {}
+
+    Workers(std::size_t thread_count, std::size_t queue_capacity)
+        : queue_capacity_(queue_capacity) {
+        if (thread_count == 0 || queue_capacity == 0)
+            throw std::invalid_argument("worker limits must be positive");
         try {
-            for (int index = 0; index < 4; ++index) {
-                threads_.emplace_back([this] { run(); });
+            for (std::size_t index = 0; index < thread_count; ++index) {
+                threads_.emplace_back([this] { this->run(); });
             }
         } catch (...) {
-            stop();
+            this->stop();
             throw;
         }
     }
@@ -99,7 +108,7 @@ class Workers {
     void enqueue(std::function<void()> job) {
         {
             std::lock_guard lock(mutex_);
-            if (closed_ || pending_.size() >= 16)
+            if (closed_ || pending_.size() >= queue_capacity_)
                 throw WorkersBusy{};
             pending_.push(std::move(job));
         }
@@ -125,6 +134,7 @@ class Workers {
     std::mutex mutex_;
     std::condition_variable ready_;
     std::queue<std::function<void()>> pending_;
+    const std::size_t queue_capacity_;
     bool closed_ = false;
     std::vector<std::thread> threads_;
 };

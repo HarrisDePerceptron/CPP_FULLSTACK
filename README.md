@@ -121,28 +121,32 @@ Both development setups use `test_user` / `test_password` for the local demo.
 
 ## Testing
 
-Run the Catch2 suite with `xmake test --output-on-failure`.
+Run both Catch2 suites with `xmake test --output-on-failure`. Xmake can run the
+two executables in parallel. Catch2 runs cases in each executable one at a time.
 
-To test the Books endpoint, save this as `tests/books_example_tests.cpp`.
+- `app_tests` covers database, service, and HTTP integration behavior.
+- `app_e2e_tests` starts the real app through `serve()` on the first request.
+  Cases share one temporary database, and authenticated cases reuse one signup
+  and login.
+
+Run a focused group with its Catch2 tag.
+
+```sh
+xmake run app_tests '[config]'
+xmake run app_e2e_tests '[social]'
+xmake run app_e2e_tests '[todo]'
+```
+
+After wiring up the Books app, save this test as `tests/e2e/books_tests.cpp`.
 
 ```cpp
+#include "support/app_http.h"
 #include <catch2/catch_test_macros.hpp>
-#include <drogon/HttpClient.h>
-#include <trantor/net/EventLoopThread.h>
 
-TEST_CASE("GET /api/books returns the seeded book", "[.][books-example]") {
-    trantor::EventLoopThread loop;
-    loop.run();
-    auto client = drogon::HttpClient::newHttpClient(
-        "http://127.0.0.1:8080", loop.getLoop());
-    auto request = drogon::HttpRequest::newHttpRequest();
-    request->setMethod(drogon::Get);
-    request->setPath("/api/books");
+TEST_CASE("GET /api/books returns the seeded book", "[e2e][books]") {
+    const auto response = e2e_get("/api/books");
 
-    const auto [result, response] = client->sendRequest(request, 2.0);
-    REQUIRE(result == drogon::ReqResult::Ok);
     REQUIRE(response->statusCode() == drogon::k200OK);
-
     const auto json = response->getJsonObject();
     REQUIRE(json);
     CHECK((*json)["success"].asBool());
@@ -151,13 +155,7 @@ TEST_CASE("GET /api/books returns the seeded book", "[.][books-example]") {
 }
 ```
 
-Start the Books app on port `8080`, then run this in a second terminal.
-
-```sh
-xmake run app_tests '[books-example]'
-```
-
-The `[.]` tag keeps the example out of the default suite. CI also runs a
+Run the Books case with `xmake run app_e2e_tests '[books]'`. CI also runs a
 [Docker Compose smoke test](docs/9_Development.md#container-ci-and-releases).
 
 ## Project layout
