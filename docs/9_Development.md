@@ -9,12 +9,13 @@ Xmake formats C++ in `src/` and `tests/` before compiling. Run
 `build/compile_commands.json`, which the repository's `.clangd` uses. To
 refresh it manually, run `xmake project -k compile_commands build`.
 
-Run the Catch2 suite with `xmake test --output-on-failure` or a focused group
-with `xmake run app_tests '[config]'`. Other tags include `[social]`, `[crud]`,
-`[http]`, `[upload]`, and `[content]`.
-
 After editing a view or Tailwind source, run `npm ci` and `npm run build:css`.
 Include the regenerated `public/demo.css` in your change.
+
+## Testing
+
+See [Testing](/docs/10) for an endpoint test example, suite commands, and
+guidance on where to add tests.
 
 ## Sanitizers
 

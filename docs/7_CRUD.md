@@ -74,7 +74,7 @@ For example, after validating that `done` is `true` or `false`, use
 `CrudValidationError` for invalid client input. For a nullable PATCH field, an
 outer optional can track whether the client supplied the field and an inner
 optional can represent its value or explicit null. Leave IDs and timestamps out
-of the writable PATCH mapping. See the `Widgets` policy in `tests/crud_tests.cpp`
+of the writable PATCH mapping. See the `Widgets` policy in `tests/support/http_fixture.cpp`
 for an example.
 
 Derive from the service and override `list`, `get`, `create`, `patch`, or

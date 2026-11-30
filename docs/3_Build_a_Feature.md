@@ -33,9 +33,11 @@ The services apply rules such as normalizing titles and setting the owner of a n
 
 ## Test the feature
 
-The HTTP tests exercise the full CRUD lifecycle, validation, and isolation between two accounts. Use the existing loopback fixture when testing a new endpoint.
+The todo E2E tests exercise the CRUD lifecycle, validation, and isolation
+between accounts. Use the shared app fixture when testing a new endpoint.
+[Testing](/docs/10)
 
 ```sh
-xmake run app_tests '[todo]'
+xmake run app_e2e_tests '[todo]'
 xmake test --output-on-failure
 ```

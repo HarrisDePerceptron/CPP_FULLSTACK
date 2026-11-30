@@ -1,6 +1,8 @@
 #include "support/app_http.h"
 
+#include "app/dao/user_dao.h"
 #include "app/server/server.h"
+#include "support/password_hasher.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -21,6 +23,7 @@
 namespace {
 
 using namespace std::chrono_literals;
+using namespace APP_NAMESPACE;
 namespace fs = std::filesystem;
 
 class TemporaryRoot {
@@ -83,12 +86,14 @@ class TestApp {
             throw std::runtime_error("Could not write the E2E app config");
 
         // This executable owns its configuration and temporary filesystem.
-        for (const auto* name : {"APP_SERVER", "APP_TEST_USER",
-                                 "APP_TEST_PASSWORD", "APP_JWT_SECRET"}) {
+        for (const auto* name :
+             {"APP_SERVER", "APP_TEST_USER", "APP_TEST_PASSWORD"}) {
             if (unsetenv(name) != 0)
                 throw std::runtime_error(
                     "Could not clear E2E environment overrides");
         }
+        if (setenv("APP_JWT_SECRET", std::string(64, '1').c_str(), 1) != 0)
+            throw std::runtime_error("Could not set the E2E signing key");
 
         std::promise<int> stopped;
         auto result = stopped.get_future();
@@ -130,6 +135,12 @@ class TestApp {
     }
 
     drogon::HttpClient& client() const { return *client_; }
+
+    fs::path database_path() const {
+        const ServerConfig defaults;
+        return root_.path() / defaults.state_directory /
+               defaults.database_filename;
+    }
 
   private:
     void queue_shutdown() {
@@ -184,6 +195,7 @@ drogon::HttpResponsePtr e2e_request(drogon::HttpMethod method, std::string path,
     auto request = drogon::HttpRequest::newHttpRequest();
     request->setMethod(method);
     request->setPath(std::move(path));
+    request->setPathEncode(false);
     if (!token.empty())
         request->addHeader("Authorization", "Bearer " + token);
     if (!body.empty()) {
@@ -229,4 +241,36 @@ const E2eAccount& e2e_account() {
         return account;
     }();
     return account;
+}
+
+Tokens e2e_tokens() {
+    (void)running_app();
+    return Tokens(load_signing_key(), 1800s);
+}
+
+E2eFixtureAccount e2e_seed_account(std::string username) {
+    const auto create = [&]() -> drogon::Task<UserRecord::Id> {
+        auto& app = running_app();
+        co_await drogon::switchThreadCoro(app.client().getLoop());
+        auto database = co_await open_sqlite_database(app.database_path());
+        auto users = co_await UserDao::init(database);
+        Workers workers(1, 1);
+        auto hasher = test_password_hasher(workers);
+        auto password_hash = co_await hasher.hash("example-password");
+        UserRecord record{{username, std::move(password_hash)}};
+        co_return co_await users.create(std::move(record));
+    };
+    const auto id = drogon::sync_wait(create());
+    return {id, e2e_tokens().issue(username)};
+}
+
+void e2e_set_roles(UserRecord::Id id, std::vector<Role> roles) {
+    const auto update = [&]() -> drogon::Task<bool> {
+        auto& app = running_app();
+        co_await drogon::switchThreadCoro(app.client().getLoop());
+        auto database = co_await open_sqlite_database(app.database_path());
+        auto users = co_await UserDao::init(database);
+        co_return co_await users.set_roles(id, std::move(roles));
+    };
+    REQUIRE(drogon::sync_wait(update()));
 }
