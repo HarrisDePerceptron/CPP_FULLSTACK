@@ -102,7 +102,7 @@ xmake
 xmake run app_server
 ```
 
-Open <http://127.0.0.1:8080>. Run tests with `xmake test --output-on-failure`.
+Open <http://127.0.0.1:8080>.
 
 ### Docker
 
@@ -118,6 +118,47 @@ docker compose -f compose.dev.yaml up --build
 Open <http://127.0.0.1:8081>. The server restarts after each successful rebuild.
 
 Both development setups use `test_user` / `test_password` for the local demo.
+
+## Testing
+
+Run the Catch2 suite with `xmake test --output-on-failure`.
+
+To test the Books endpoint, save this as `tests/books_example_tests.cpp`.
+
+```cpp
+#include <catch2/catch_test_macros.hpp>
+#include <drogon/HttpClient.h>
+#include <trantor/net/EventLoopThread.h>
+
+TEST_CASE("GET /api/books returns the seeded book", "[.][books-example]") {
+    trantor::EventLoopThread loop;
+    loop.run();
+    auto client = drogon::HttpClient::newHttpClient(
+        "http://127.0.0.1:8080", loop.getLoop());
+    auto request = drogon::HttpRequest::newHttpRequest();
+    request->setMethod(drogon::Get);
+    request->setPath("/api/books");
+
+    const auto [result, response] = client->sendRequest(request, 2.0);
+    REQUIRE(result == drogon::ReqResult::Ok);
+    REQUIRE(response->statusCode() == drogon::k200OK);
+
+    const auto json = response->getJsonObject();
+    REQUIRE(json);
+    CHECK((*json)["success"].asBool());
+    REQUIRE((*json)["data"].size() == 1);
+    CHECK((*json)["data"][0].asString() == "The Hobbit");
+}
+```
+
+Start the Books app on port `8080`, then run this in a second terminal.
+
+```sh
+xmake run app_tests '[books-example]'
+```
+
+The `[.]` tag keeps the example out of the default suite. CI also runs a
+[Docker Compose smoke test](docs/9_Development.md#container-ci-and-releases).
 
 ## Project layout
 
