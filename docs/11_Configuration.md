@@ -1,0 +1,131 @@
+# Configuration
+
+## Add application settings
+
+Add the fields and checks in this excerpt to the existing `Config` in
+`src/app/config.h`.
+
+```cpp
+struct Config {
+    // Existing fields go here.
+    std::string site_name = "My app";
+    int items_per_page = 20;
+    bool show_welcome = true;
+
+    void validate() const {
+        // Keep the existing server and demo-credential checks here.
+        if (site_name.empty())
+            throw std::runtime_error("site_name must not be empty");
+        if (items_per_page < 1)
+            throw std::runtime_error("items_per_page must be positive");
+    }
+};
+```
+
+Add the matching keys at the top level of `config.json`.
+
+```json
+{
+  "site_name": "Books",
+  "items_per_page": 10,
+  "show_welcome": false
+}
+```
+
+The existing `load_config<Config>(root)` call in `serve()` reads the settings
+and validates them after applying environment overrides. To see the values at
+startup, include `<print>` in `src/app/server/server.h` and print them after
+loading the config.
+
+```cpp
+const auto config = load_config<Config>(root);
+std::println("Starting {} ({} items per page, welcome: {})",
+             config.site_name, config.items_per_page, config.show_welcome);
+```
+
+Run with an environment override. The app prints
+`Starting Local Books (10 items per page, welcome: false)`.
+
+```sh
+APP_SITE_NAME="Local Books" xmake run app_server
+```
+
+## Environment overrides
+
+Settings resolve from the process environment, then `.env`, then
+`config.json`, then C++ defaults. Prefix the uppercase name of a top-level
+field with `APP_`. For example, `test_user` maps to `APP_TEST_USER`.
+
+Use one `KEY=VALUE` per line in `.env`. Blank lines and lines beginning with
+`#` are ignored. Outer single or double quotes preserve whitespace and special
+characters. Dollar signs are literal. String fields use text values. Other
+fields use JSON values.
+
+```dotenv
+APP_SERVER='{"port":8081,"log_level":"warn","worker_threads":8}'
+```
+
+`APP_SERVER` replaces the entire `server` object. Fields omitted from the
+override use the C++ defaults.
+
+## Server settings
+
+Set the listen port and log level in the project root's `config.json`.
+
+```json
+{
+  "server": {
+    "port": 8081,
+    "log_level": "warn"
+  }
+}
+```
+
+Start the app with `xmake run app_server`. It listens on
+`http://127.0.0.1:8081` with the remaining server defaults.
+
+| Server field | Default |
+| --- | --- |
+| `bind_address` | `127.0.0.1` |
+| `port` | `8080` |
+| `max_connections` | `64` |
+| `worker_threads` | `4` concurrent blocking jobs |
+| `worker_queue_capacity` | `32` waiting blocking jobs |
+| `log_level` | `info` |
+| `jwt_lifetime_seconds` | `1800` (valid range 1–86400) |
+| `state_directory` | `.local` |
+| `database_filename` | `users.sqlite3` inside the state directory |
+| `public_directory` | `public` |
+| `public_url_prefix` | `/public/` |
+| `uploads_subdirectory` | `uploads` inside the public directory |
+| `request_cache_subdirectory` | `request-cache` inside the state directory |
+| `max_upload_bytes` | `10485760` (10 MiB) |
+
+Relative directories resolve from the app root. Public files and private state
+must be in separate directory trees. Use leading and trailing slashes for the
+public URL prefix and literal components made of letters, digits, hyphens,
+underscores, or tildes.
+Place the demo assets in the configured public directory. Drogon allows an
+additional 64 KiB per request for multipart framing.
+
+The app reserves `/public/uploads/` for downloads and returns upload links
+under that prefix.
+`public_url_prefix` controls static asset URLs, and `uploads_subdirectory`
+controls where uploaded files are stored. For older links issued with custom
+settings, replace the old upload URL prefix with `/public/uploads/` and keep
+the filename.
+
+## Demo credentials and JWT signing
+
+Set `test_user` and `test_password` together, or supply them as `APP_TEST_USER`
+and `APP_TEST_PASSWORD`. If both are omitted, the server generates credentials
+when it first creates the demo account and prints them at startup. Use the
+shipped demo credentials for local testing.
+
+Set `APP_JWT_SECRET` in the process environment or ignored `.env` file to keep
+sessions valid across server restarts. Generate the 64-character hexadecimal
+value with `openssl rand -hex 32`. Keep secrets out of `config.json`. See
+`.env.example` for the file format.
+
+The C++ namespace is a build setting. It defaults to `App` and can be changed
+with `xmake f --app_namespace=MyApp`.

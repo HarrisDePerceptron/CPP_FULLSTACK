@@ -36,7 +36,7 @@ function cppString(value) {
     return 'R"' + delimiter + "(" + value + ")" + delimiter + '"';
 }
 
-async function readChapter(file) {
+async function readChapter({ file, slug }) {
     const env = {};
     const tokens = markdown.parse(await readFile(join(sourceDir, file), "utf8"), env);
     if (tokens[0]?.tag !== "h1" || tokens[0]?.type !== "heading_open") {
@@ -55,7 +55,7 @@ async function readChapter(file) {
         token.attrSet("id", id);
         if (token.tag === "h2" || token.tag === "h3") outline.push({ label, id });
     }
-    return { title, html: markdown.renderer.render(body, markdown.options, env), outline };
+    return { slug, title, html: markdown.renderer.render(body, markdown.options, env), outline };
 }
 
 async function build() {
@@ -64,24 +64,31 @@ async function build() {
         .map(file => {
             const match = /^([1-9]\d*)_([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)\.md$/.exec(file);
             if (!match) throw new Error("Invalid chapter filename " + file);
-            return { file, number: Number(match[1]) };
+            const slug = match[2].toLowerCase().replaceAll("_", "-");
+            return { file, number: Number(match[1]), slug };
         })
         .sort((left, right) => left.number - right.number);
     if (!files.length) throw new Error("No documentation chapters found");
+    const slugs = new Set();
     for (const [index, entry] of files.entries()) {
         if (entry.number !== index + 1)
             throw new Error("Expected chapter " + (index + 1) + " at " + entry.file);
+        if (/^\d+$/.test(entry.slug))
+            throw new Error("Numeric-only chapter slug in " + entry.file);
+        if (slugs.has(entry.slug))
+            throw new Error("Duplicate chapter slug " + entry.slug + " in " + entry.file);
+        slugs.add(entry.slug);
     }
 
-    const chapters = await Promise.all(files.map(({ file }) => readChapter(file)));
+    const chapters = await Promise.all(files.map(readChapter));
     const outlines = chapters.map(({ outline }, index) => {
         const rows = outline.map(({ id, label }) =>
             "    {" + cppString(id) + ", " + cppString(label) + "},").join("\n");
         return "inline constexpr std::array<Heading, " + outline.length +
             "> outline_" + index + "{{\n" + rows + "\n}};";
     });
-    const entries = chapters.map(({ title, html }, index) =>
-        "    {" + cppString(title) + ", " + cppString(html) +
+    const entries = chapters.map(({ slug, title, html }, index) =>
+        "    {" + cppString(slug) + ", " + cppString(title) + ", " + cppString(html) +
         ", outline_" + index + "},");
     const output = [
         "// Generated from the numbered Markdown chapters.",
@@ -90,7 +97,7 @@ async function build() {
         "namespace APP_NAMESPACE::docs_content {", "",
         "struct Heading { std::string_view id, label; };",
         "struct Chapter {",
-        "    std::string_view title, html;",
+        "    std::string_view slug, title, html;",
         "    std::span<const Heading> outline;",
         "};", "",
         ...outlines, "",

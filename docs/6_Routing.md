@@ -29,7 +29,7 @@ The handler receives the bound service handle, then the request, then the value 
 
 `get()`, `post()`, and the other verb methods return a registrar that includes the new route. Chain them to use the same prefix. Use `.merge()` to combine independent groups mounted on the same runtime, then call `.build()`.
 
-The compiler checks for clashes within a group or a merge. Startup checks for clashes across groups built separately. See [CRUD](/docs/7) for combining generated and custom endpoints.
+The compiler checks for clashes within a group or a merge. Startup checks for clashes across groups built separately. See [CRUD](/docs/crud) for combining generated and custom endpoints.
 
 ## Path matching
 
@@ -48,4 +48,4 @@ handles that method.
 Registered handlers retain copies of bound values and shared service handles.
 Use `std::ref` or `std::cref` to borrow objects that live through request
 handling. For example, bind the runtime with `routes.with(std::cref(runtime))`
-when a handler needs to [run blocking work](/docs/5#section-run-blocking-work).
+when a handler needs to [run blocking work](/docs/services#section-run-blocking-work).

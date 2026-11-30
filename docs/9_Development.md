@@ -1,6 +1,6 @@
 # Development
 
-Run commands from the project root. For the native prerequisites and first build, see [Getting Started](/docs).
+Run commands from the project root. For the native prerequisites and first build, see [Getting Started](/docs/getting-started).
 
 ## Native tools
 
@@ -14,7 +14,7 @@ Include the regenerated `public/demo.css` in your change.
 
 ## Testing
 
-See [Testing](/docs/10) for an endpoint test example, suite commands, and
+See [Testing](/docs/testing) for an endpoint test example, suite commands, and
 guidance on where to add tests.
 
 ## Sanitizers

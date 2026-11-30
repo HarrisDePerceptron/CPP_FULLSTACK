@@ -4,16 +4,12 @@
 
 #include <drogon/drogon.h>
 
-#include <charconv>
+#include <algorithm>
 
 namespace APP_NAMESPACE {
 namespace {
 
 using namespace drogon;
-
-std::string chapter_url(std::size_t number) {
-    return number == 1 ? "/docs" : "/docs/" + std::to_string(number);
-}
 
 HttpResponsePtr render_chapter(const std::string& asset_prefix,
                                std::size_t number) {
@@ -22,8 +18,9 @@ HttpResponsePtr render_chapter(const std::string& asset_prefix,
     using Links = std::vector<std::pair<std::string, std::string_view>>;
 
     Links navigation;
-    for (std::size_t index = 0; index < chapters.size(); ++index)
-        navigation.emplace_back(chapter_url(index + 1), chapters[index].title);
+    for (const auto& entry : chapters)
+        navigation.emplace_back("/docs/" + std::string(entry.slug),
+                                entry.title);
 
     Links outline;
     for (const auto& heading : chapter.outline)
@@ -45,17 +42,15 @@ Task<HttpResponsePtr> docs_home(const std::string& asset_prefix,
 }
 
 Task<HttpResponsePtr> docs_chapter(const std::string& asset_prefix,
-                                   HttpRequestPtr, std::string index) {
-    std::size_t number{};
-    const auto end = index.data() + index.size();
-    const auto result = std::from_chars(index.data(), end, number);
-    if (result.ec != std::errc{} || result.ptr != end || number == 0 ||
-        number > docs_content::chapters.size() || index.front() == '0')
+                                   HttpRequestPtr, std::string slug) {
+    const auto& chapters = docs_content::chapters;
+    const auto chapter =
+        std::ranges::find(chapters, slug, &docs_content::Chapter::slug);
+    if (chapter == chapters.end())
         co_return HttpResponse::newNotFoundResponse();
 
-    if (number == 1)
-        co_return HttpResponse::newRedirectionResponse("/docs",
-                                                       k301MovedPermanently);
+    const auto number =
+        static_cast<std::size_t>(chapter - chapters.begin()) + 1;
     co_return render_chapter(asset_prefix, number);
 }
 
