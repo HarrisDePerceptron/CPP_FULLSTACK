@@ -44,6 +44,8 @@ listener and log level.
 | `bind_address` | `127.0.0.1` |
 | `port` | `8080` |
 | `max_connections` | `64` |
+| `worker_threads` | `4` concurrent blocking jobs |
+| `worker_queue_capacity` | `32` waiting blocking jobs |
 | `log_level` | `info` |
 | `jwt_lifetime_seconds` | `1800` (valid range 1–86400) |
 | `state_directory` | `.local` |

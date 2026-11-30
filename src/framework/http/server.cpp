@@ -133,7 +133,9 @@ ResolvedServerConfig resolve_config(const fs::path& root,
             resolve_child(public_directory, config.uploads_subdirectory),
             config.public_url_prefix,
             config.max_upload_bytes,
-            config.max_upload_bytes + multipart_allowance};
+            config.max_upload_bytes + multipart_allowance,
+            config.worker_threads,
+            config.worker_queue_capacity};
 }
 
 void register_shutdown(drogon::HttpAppFramework& server,
@@ -165,6 +167,12 @@ void ServerConfig::validate() const {
     require_positive_number(max_connections,
                             std::numeric_limits<std::size_t>::max(),
                             "max_connections");
+    require_positive_number(worker_threads,
+                            std::numeric_limits<std::size_t>::max(),
+                            "worker_threads");
+    require_positive_number(worker_queue_capacity,
+                            std::numeric_limits<std::size_t>::max(),
+                            "worker_queue_capacity");
     require_positive_number(jwt_lifetime_seconds, 86400,
                             "server.jwt_lifetime_seconds");
     parse_log_level(log_level);

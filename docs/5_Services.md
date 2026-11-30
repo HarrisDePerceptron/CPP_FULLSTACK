@@ -29,3 +29,16 @@ auto file = co_await runtime.run_blocking([&runtime, &name] {
 ```
 
 Keep borrowed objects alive until the work completes. The caller resumes on its event loop, and an unavailable worker pool maps to an HTTP `503`.
+
+Set `server.worker_threads` and `server.worker_queue_capacity` in `config.json`
+or override the server object with `APP_SERVER`. Both settings accept positive
+integers. The defaults allow four blocking jobs to run and 32 to wait. When the
+queue fills, HTTP requests that need a worker receive `503 Service Unavailable`.
+`max_connections` controls HTTP connections separately.
+
+For a deliberate delay, await Drogon's coroutine timer on the current event
+loop so the request can wait without using a worker.
+
+For a workload of five signups per second, 12 workers is a starting point to
+benchmark when a password hash takes about 1.8 seconds. Choose production limits
+using latency and resource measurements under realistic concurrent load.

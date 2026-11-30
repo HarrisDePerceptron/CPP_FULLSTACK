@@ -11,6 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <drogon/HttpClient.h>
 #include <drogon/drogon.h>
+#include <algorithm>
 #include <future>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -891,6 +892,36 @@ TEST_CASE("Social search trims text and accepts empty searches",
     check_reply(client.get(query + "%F0%9F%98%80"), 400);
     check_reply(client.get("/api/search?q=%C0%AF"), 400);
     check_reply(client.get("/api/search?q=a%00b"), 400);
+}
+
+TEST_CASE("An author's post list excludes posts by other authors",
+          "[http][social]") {
+    using namespace crud_test;
+    const auto author = CrudClient::social();
+    const auto viewer = CrudClient::todo();
+    const auto author_id = CrudClient::find_user_id("social-fixture");
+    REQUIRE(author_id);
+
+    const auto selected =
+        check_reply(author.post("/api/posts",
+                                R"({"text":"A post by the selected author"})"),
+                    201);
+    const auto other = check_reply(
+        viewer.post("/api/posts", R"({"text":"A post by a different author"})"),
+        201);
+    REQUIRE(selected.size() == 1);
+    REQUIRE(other.size() == 1);
+
+    const auto posts = check_reply(
+        viewer.get("/api/users/" + std::to_string(*author_id) + "/posts"), 200,
+        {.per_page = 20});
+
+    CHECK(std::ranges::any_of(posts, [&](const Json::Value& entry) {
+        return entry["id"] == selected[0]["id"];
+    }));
+    CHECK(std::ranges::none_of(posts, [&](const Json::Value& entry) {
+        return entry["id"] == other[0]["id"];
+    }));
 }
 
 TEST_CASE("CRUD routes create, read, filter, update and delete resources",

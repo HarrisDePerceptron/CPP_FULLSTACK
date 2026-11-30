@@ -80,7 +80,9 @@ RUN xmake build -j2 app_server \
 
 FROM build AS test
 COPY tests ./tests
-RUN xmake build -j2 app_tests && xmake test --output-on-failure
+RUN xmake build -j2 app_tests \
+    && xmake build -j2 app_e2e_tests \
+    && xmake test --output-on-failure
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
 RUN apt-get update \

@@ -17,7 +17,8 @@ class ServerRuntime {
         : server_(server), config_(std::move(config)), log_(std::move(log)),
           tokens_(std::move(tokens)),
           uploads_(config_.uploads_directory, config_.max_upload_bytes),
-          routes_(server) {}
+          routes_(server),
+          workers_(config_.worker_threads, config_.worker_queue_capacity) {}
 
     drogon::HttpAppFramework& server() { return server_; }
     template <RoutePath Prefix = ""> auto routes() {
