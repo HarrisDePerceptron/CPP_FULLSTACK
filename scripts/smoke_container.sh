@@ -50,6 +50,8 @@ http=(curl --fail --silent --show-error --max-time 10)
 "${http[@]}" "$base_url/status" | jq -e '.success and .data[0].ok' >/dev/null
 "${http[@]}" "$base_url/docs" -o "$work_dir/docs"
 grep -q '<title>' "$work_dir/docs"
+"${http[@]}" "$base_url/docs/testing" -o "$work_dir/testing-docs"
+grep -q '<title>Testing · App Template</title>' "$work_dir/testing-docs"
 "${http[@]}" "$base_url/social/login" -o "$work_dir/login"
 grep -q '/public/demo.css' "$work_dir/login"
 for asset in demo.css theme.js social.js todos.js; do

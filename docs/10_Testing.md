@@ -2,24 +2,40 @@
 
 ## Example
 
-This test sends a real GET request to `/status` and checks for HTTP 200
-and `ok: true`. The first request starts the app through `serve()`.
+Save this as `tests/e2e/todo_example_tests.cpp`. It signs in, creates a todo
+list, and reads it back through the app's HTTP endpoints.
 
 ```cpp
 #include "support/app_http.h"
 
 #include <catch2/catch_test_macros.hpp>
 
-TEST_CASE("GET /status reports that the app is ready", "[e2e]") {
-    CHECK(e2e_response_item(e2e_get("/status"), drogon::k200OK)["ok"].asBool());
+TEST_CASE("A todo list can be read back after creation", "[e2e][todo-example]") {
+    const auto& token = e2e_account().token;
+
+    const auto created = e2e_response_item(
+        e2e_request(drogon::Post, "/api/todo-lists", token,
+                    R"({"title":"Weekend errands"})"),
+        drogon::k201Created);
+    REQUIRE(created["id"].asInt64() > 0);
+
+    const auto path = "/api/todo-lists/" + created["id"].asString();
+    const auto saved = e2e_response_item(
+        e2e_request(drogon::Get, path, token), drogon::k200OK);
+    CHECK(saved["id"] == created["id"]);
+    CHECK(saved["title"].asString() == "Weekend errands");
 }
 ```
 
-Run the existing case from the project root.
+Run the test from the project root.
 
 ```sh
-xmake run app_e2e_tests 'GET /status reports that the app is ready'
+xmake run app_e2e_tests '[todo-example]'
 ```
+
+The fixture starts the app through `serve()` and gives it a temporary SQLite
+database. `e2e_response_item()` checks the HTTP status and returns the single
+item from the JSON response.
 
 ## Where tests belong
 
@@ -51,5 +67,5 @@ xmake run app_e2e_tests '[todo]'
 ```
 
 Xmake can run the two test executables in parallel. Catch2 runs cases in each
-executable one at a time. See [Container CI and releases](/docs/9#section-container-ci-and-releases)
+executable one at a time. See [Container CI and releases](/docs/development#section-container-ci-and-releases)
 for the Docker smoke test.

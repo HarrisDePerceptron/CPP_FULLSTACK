@@ -27,4 +27,4 @@ An HTTP handler parses transport inputs and calls a service. The service applies
 
 ## Choose the right layer
 
-Add domain-specific features under `src/app/`. Inspect the framework’s routing, CRUD, and DAO extension points before introducing a new API. See [Build a Feature](/docs/3) for a complete example.
+Add domain-specific features under `src/app/`. Inspect the framework’s routing, CRUD, and DAO extension points before introducing a new API. See [Build a Feature](/docs/build-a-feature) for a complete example.

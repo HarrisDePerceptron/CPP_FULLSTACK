@@ -35,7 +35,7 @@ The services apply rules such as normalizing titles and setting the owner of a n
 
 The todo E2E tests exercise the CRUD lifecycle, validation, and isolation
 between accounts. Use the shared app fixture when testing a new endpoint.
-[Testing](/docs/10)
+[Testing](/docs/testing)
 
 ```sh
 xmake run app_e2e_tests '[todo]'
