@@ -7,12 +7,18 @@
 
 namespace APP_NAMESPACE {
 
+PasswordHasher::PasswordHasher(Workers& workers)
+    : PasswordHasher(workers, {crypto_pwhash_OPSLIMIT_INTERACTIVE,
+                               crypto_pwhash_MEMLIMIT_INTERACTIVE}) {}
+
+PasswordHasher::PasswordHasher(Workers& workers, Cost cost)
+    : workers_(workers), cost_(cost) {}
+
 drogon::Task<std::string> PasswordHasher::hash(std::string password) const {
-    co_return co_await workers_.get().run_blocking([&password] {
+    co_return co_await workers_.get().run_blocking([&password, cost = cost_] {
         std::array<char, crypto_pwhash_STRBYTES> encoded;
         if (crypto_pwhash_str(encoded.data(), password.data(), password.size(),
-                              crypto_pwhash_OPSLIMIT_INTERACTIVE,
-                              crypto_pwhash_MEMLIMIT_INTERACTIVE) != 0)
+                              cost.operations, cost.memory_bytes) != 0)
             throw std::runtime_error("could not hash user password");
         return std::string(encoded.data());
     });

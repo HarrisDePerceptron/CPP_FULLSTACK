@@ -1,6 +1,7 @@
 #include "app/services/social_service.h"
 #include "app/services/user_service.h"
 #include "framework/support/workers.h"
+#include "support/password_hasher.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <sodium.h>
@@ -30,7 +31,7 @@ struct SocialFixture {
         auto comments = co_await SocialCommentDao::init(database);
         auto likes = co_await SocialLikeDao::init(database);
         co_return SocialFixture{
-            UserService(std::move(users), PasswordHasher(workers)),
+            UserService(std::move(users), test_password_hasher(workers)),
             SocialService(std::move(posts), std::move(comments),
                           std::move(likes))};
     }
@@ -48,7 +49,7 @@ TEST_CASE("Signup stores a usable password and rejects a duplicate username",
         auto database = co_await open_sqlite_database(":memory:");
         Workers workers;
         UserService users(co_await UserDao::init(database),
-                          PasswordHasher(workers));
+                          test_password_hasher(workers));
         const Credentials credentials{"alice", "example-password"};
         CHECK(co_await users.signup(credentials));
         CHECK_FALSE(co_await users.signup(credentials));
@@ -152,7 +153,7 @@ TEST_CASE("Search ranks literal active post and username matches independently",
         auto database = co_await open_sqlite_database(":memory:");
         Workers workers;
         UserService users(co_await UserDao::init(database),
-                          PasswordHasher(workers));
+                          test_password_hasher(workers));
         auto posts = co_await SocialPostDao::init(database);
         auto comments = co_await SocialCommentDao::init(database);
         auto likes = co_await SocialLikeDao::init(database);

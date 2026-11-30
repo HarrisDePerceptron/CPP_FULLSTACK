@@ -7,6 +7,7 @@
 #include "framework/http/server_hooks.h"
 #include "framework/http/server_runtime.h"
 #include "framework/support/workers.h"
+#include "support/password_hasher.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <drogon/HttpClient.h>
@@ -378,7 +379,8 @@ class CrudServer {
             Logger(LogLevel::error),
             Tokens(fixture_signing_key, std::chrono::seconds(1800)));
         social_services_ = std::make_shared<Services>(
-            UserService(std::move(users), PasswordHasher(runtime_->workers())),
+            UserService(std::move(users),
+                        test_password_hasher(runtime_->workers())),
             SocialService(std::move(posts), std::move(comments),
                           std::move(likes)),
             drogon::sync_wait(initialize_todo_services(database)));

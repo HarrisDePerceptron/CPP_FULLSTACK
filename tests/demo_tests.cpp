@@ -10,6 +10,7 @@
 #include "framework/support/log.h"
 #include "app/services/user_service.h"
 #include "framework/support/workers.h"
+#include "support/password_hasher.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -1981,7 +1982,7 @@ TEST_CASE("SQLite persists only the hashed demo credential", "[users]") {
     const auto path = temporary.path() / "users with spaces.sqlite3";
     const UserService first_run(
         drogon::sync_wait(UserDao::init(open_test_database(path))),
-        PasswordHasher(workers));
+        test_password_hasher(workers));
     const auto credentials = run_on_event_loop(first_run.seed_demo());
     REQUIRE(credentials.has_value());
     CHECK(credentials->username.starts_with("demo-"));
@@ -1989,7 +1990,7 @@ TEST_CASE("SQLite persists only the hashed demo credential", "[users]") {
 
     const UserService second_run(
         drogon::sync_wait(UserDao::init(open_test_database(path))),
-        PasswordHasher(workers));
+        test_password_hasher(workers));
     CHECK_FALSE(run_on_event_loop(second_run.seed_demo()));
     CHECK(
         authenticate(second_run, credentials->username, credentials->password));
@@ -2011,7 +2012,7 @@ TEST_CASE("Configured demo credentials replace a generated account and survive "
     const auto path = temporary.path() / "users.sqlite3";
     const UserService users(
         drogon::sync_wait(UserDao::init(open_test_database(path))),
-        PasswordHasher(workers));
+        test_password_hasher(workers));
     const auto previous = run_on_event_loop(users.seed_demo());
     REQUIRE(previous);
 
@@ -2021,7 +2022,7 @@ TEST_CASE("Configured demo credentials replace a generated account and survive "
 
     const UserService reopened(
         drogon::sync_wait(UserDao::init(open_test_database(path))),
-        PasswordHasher(workers));
+        test_password_hasher(workers));
     run_on_event_loop(reopened.configure_demo("test_user", "new_password"));
     CHECK_FALSE(authenticate(reopened, "test_user", "test_password"));
     CHECK(authenticate(reopened, "test_user", "new_password"));
@@ -2039,7 +2040,7 @@ TEST_CASE("Concurrent demo seeding returns credentials to exactly one caller",
         start.arrive_and_wait();
         const UserService users(
             drogon::sync_wait(UserDao::init(open_test_database(path))),
-            PasswordHasher(workers));
+            test_password_hasher(workers));
         return run_on_event_loop(users.seed_demo());
     };
     auto first = std::async(std::launch::async, seed);
@@ -2050,7 +2051,7 @@ TEST_CASE("Concurrent demo seeding returns credentials to exactly one caller",
     const auto& credentials = first_result ? *first_result : *second_result;
     const UserService reopened(
         drogon::sync_wait(UserDao::init(open_test_database(path))),
-        PasswordHasher(workers));
+        test_password_hasher(workers));
     CHECK_FALSE(run_on_event_loop(reopened.seed_demo()));
     CHECK(authenticate(reopened, credentials.username, credentials.password));
 }
