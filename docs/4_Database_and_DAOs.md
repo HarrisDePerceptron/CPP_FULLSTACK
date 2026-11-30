@@ -4,19 +4,74 @@ A record describes a table. A DAO initializes the schema and exposes coroutine-b
 
 ## Define a record
 
+Use `framework/db/base_dao.h` and define the records in your app namespace.
+Each fields aggregate declares its table name and persistent fields.
+
 ```cpp
 struct ProjectFields {
     static constexpr std::string_view table_name = "projects";
+
     Unique<std::string> name;
 };
 
 using Project = DaoRecord<ProjectFields>;
 using ProjectDao = BaseDao<Project>;
+
+enum class TaskStatus { open, done };
+
+struct TaskFields {
+    static constexpr std::string_view table_name = "tasks";
+
+    Primary<std::string> task_key;
+    Indexed<RequiredForeign<Project>> project_id;
+    Foreign<Project> source_project_id;
+    int number;
+    std::string title;
+    std::optional<DaoDateTime> due_at;
+    Indexed<Default<TaskStatus, TaskStatus::open>> status;
+    Default<bool, false> pinned;
+    Default<int, 0> priority;
+    Default<double, 0.0> estimated_hours;
+    Default<std::string, SqlText{"general"}> category;
+
+    static constexpr auto constraints = CompositeUnique<
+        &TaskFields::project_id, &TaskFields::number>{};
+};
+
+using Task = DaoRecord<TaskFields>;
+using TaskDao = BaseDao<Task>;
 ```
 
-Use annotations such as `Unique`, `Indexed`, `Default`, and `RequiredForeign` on fields. Without an explicit primary field, the record gets a generated integer ID.
+Projects get generated IDs. Tasks use an assigned `task_key`. The composite
+constraint lets each project have its own task number `1` and prevents two
+tasks in the same project from sharing a number.
 
 For custom queries, derive from `BaseDao<Record, YourDao>` and privately inherit the base constructor with `using BaseDao::BaseDao`. The inherited `init()` awaits schema setup and returns the concrete DAO.
+
+## Field definition reference
+
+| Declaration | Behavior |
+| --- | --- |
+| `T field` | Required column. Supported types are `std::string`, signed integers, `bool`, `double`, `DaoDateTime`, and scoped enums. Scoped enums are stored by enumerator name. |
+| `std::optional<T> field` | Nullable column. `std::nullopt` maps to SQL `NULL`. |
+| `Primary<T> field` | Declares an explicit primary key. Use at most one per record and supply its value when inserting. The field must be non-nullable and cannot be a foreign field. |
+| `Unique<T> field` | Enforces uniqueness on one column. For nullable SQLite columns, multiple rows can have `NULL`. |
+| `Indexed<T> field` | Requests a non-unique index. Primary and unique fields already have key or index support. |
+| `Default<T, value> field` | Sets the C++ field's initial value and the SQL column default. Pass a field value to override it on insert. |
+| `SqlText{"general"}` | Supplies a string literal to `Default`. For `DaoDateTime`, use a UTC literal such as `Default<DaoDateTime, SqlText{"2027-04-01T12:34:56.789Z"}>`. |
+| `Foreign<Target> field` | Nullable foreign key to the target record's primary key. |
+| `RequiredForeign<Target> field` | Non-nullable foreign key to the target record's primary key. |
+| `CompositeUnique<Members...>` | Enforces uniqueness across two or more distinct members of the fields aggregate. Declare it as `static constexpr auto constraints`. Use `std::tuple{...}` to declare multiple constraints. |
+
+Wrap a default in `Indexed` or `Unique`, for example
+`Unique<Default<std::string, SqlText{"general"}>>`. Foreign fields can also
+be indexed or unique. They cannot declare a default.
+
+With no explicit primary field, `DaoRecord` adds an `std::optional<std::int64_t>`
+member named `id`. Leave it empty on insert so the database generates the key.
+The DAO manages `deleted_at` for soft deletion and maintains `created_at` and
+`updated_at` by default. To omit the creation and update timestamp columns, use
+`BaseDao<Task, void, DaoOptions{.timestamps = false}>`.
 
 ## Initialize and query
 
@@ -24,6 +79,7 @@ Open the database once during startup and pass it to each DAO. Initialize refere
 
 ```cpp
 auto projects = co_await ProjectDao::init(database);
+auto tasks = co_await TaskDao::init(database);
 auto result = co_await projects.find()
     .where<&Project::name>("Website")
     .page(PageQuery::numbered(1, 20))
@@ -78,36 +134,21 @@ case-sensitive text. Pass a reusable or negated predicate to `.where(predicate)`
 
 ## Declare a unique pair
 
-Use `CompositeUnique` to keep each pair unique while retaining the generated ID.
-
-```cpp
-struct ProjectMemberFields {
-    static constexpr std::string_view table_name = "project_members";
-
-    RequiredForeign<Project> project_id;
-    RequiredForeign<UserRecord> user_id;
-
-    static constexpr auto constraints = CompositeUnique<
-        &ProjectMemberFields::project_id,
-        &ProjectMemberFields::user_id>{};
-};
-using ProjectMember = DaoRecord<ProjectMemberFields>;
-```
-
-Initialize the project and user DAOs first. The membership DAO creates or reuses
-a unique index on `(project_id, user_id)`. Use a `std::tuple` of descriptors when
-a table needs multiple composite constraints.
+The `TaskFields` example creates or reuses a unique index on
+`(project_id, number)`. You can also declare `CompositeUnique` on a record
+with a generated ID, such as a membership record with a unique
+`(project_id, user_id)` pair.
 
 ## Foreign loading and pagination
 
-List queries can load multiple direct foreign fields. Pass each selection alongside
-the usual pagination, filters, and ordering:
+List queries can load multiple direct foreign fields alongside pagination,
+filters, and ordering.
 
 ```cpp
-auto page = co_await posts.find()
+auto page = co_await tasks.find()
     .limit(20)
-    .with_foreign<&PostRecord::author_id>(users)
-    .with_foreign<&PostRecord::reviewer_id>(reviewers)
+    .with_foreign<&Task::project_id>(projects)
+    .with_foreign<&Task::source_project_id>(projects)
     .collect();
 ```
 
