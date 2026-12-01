@@ -1,6 +1,6 @@
 # Development
 
-Run commands from the project root. For the native prerequisites and first build, see [Getting Started](/docs/getting-started).
+Run commands from the project root. For the native prerequisites and first build, see [Introduction](/docs/introduction).
 
 ## Native tools
 
