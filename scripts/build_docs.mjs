@@ -2,8 +2,19 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import MarkdownIt from "markdown-it";
 
-const [sourceDir, outputFile] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const buildSite = args[0] === "--site";
+const [sourceDir, output, basePath = ""] = buildSite ? args.slice(1) : args;
 const markdown = new MarkdownIt({ html: false });
+
+const renderLink = markdown.renderer.rules.link_open;
+markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
+    const token = tokens[index];
+    if (env.siteLink) token.attrSet("href", env.siteLink(token.attrGet("href")));
+    return renderLink
+        ? renderLink(tokens, index, options, env, renderer)
+        : renderer.renderToken(tokens, index, options);
+};
 
 function headingText(token) {
     return token.children
@@ -55,10 +66,11 @@ async function readChapter({ file, slug }) {
         token.attrSet("id", id);
         if (token.tag === "h2" || token.tag === "h3") outline.push({ label, id });
     }
-    return { slug, title, html: markdown.renderer.render(body, markdown.options, env), outline };
+    const render = siteLink => markdown.renderer.render(body, markdown.options, { ...env, siteLink });
+    return { slug, title, render, outline };
 }
 
-async function build() {
+async function readChapters() {
     const files = (await readdir(sourceDir))
         .filter(file => file.endsWith(".md"))
         .map(file => {
@@ -80,15 +92,18 @@ async function build() {
         slugs.add(entry.slug);
     }
 
-    const chapters = await Promise.all(files.map(readChapter));
+    return Promise.all(files.map(readChapter));
+}
+
+async function writeHeader(chapters, outputFile) {
     const outlines = chapters.map(({ outline }, index) => {
         const rows = outline.map(({ id, label }) =>
             "    {" + cppString(id) + ", " + cppString(label) + "},").join("\n");
         return "inline constexpr std::array<Heading, " + outline.length +
             "> outline_" + index + "{{\n" + rows + "\n}};";
     });
-    const entries = chapters.map(({ slug, title, html }, index) =>
-        "    {" + cppString(slug) + ", " + cppString(title) + ", " + cppString(html) +
+    const entries = chapters.map(({ slug, title, render }, index) =>
+        "    {" + cppString(slug) + ", " + cppString(title) + ", " + cppString(render()) +
         ", outline_" + index + "},");
     const output = [
         "// Generated from the numbered Markdown chapters.",
@@ -112,7 +127,13 @@ async function build() {
 }
 
 try {
-    await build();
+    const chapters = await readChapters();
+    if (buildSite) {
+        const { writeSite } = await import("./docs_site.mjs");
+        await writeSite(chapters, output, basePath, markdown.utils.escapeHtml);
+    } else {
+        await writeHeader(chapters, output);
+    }
 } catch (error) {
     console.error("Documentation build failed. " + error.message);
     process.exitCode = 1;

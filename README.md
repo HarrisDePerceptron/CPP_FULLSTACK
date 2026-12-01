@@ -172,3 +172,7 @@ Run the Books case with `xmake run app_e2e_tests '[books]'`. See the
 | `docs/` | Sources for the built-in guide at `/docs` |
 
 See the [full guide](docs/1_Getting_Started.md) for configuration and framework examples, and the [development guide](docs/10_Development.md) for Docker and release commands.
+
+To preview the static guide locally, run `npm ci`, `npm run build:docs`, and
+`python3 -m http.server 8000 --bind 127.0.0.1 --directory build/docs-site`, then
+open `http://127.0.0.1:8000/`.

@@ -2,7 +2,8 @@
     "name": "app-template-assets",
     "private": true,
     "scripts": {
-        "build:css": "tailwindcss -i ./public/tailwind.css -o ./public/demo.css --minify"
+        "build:css": "tailwindcss -i ./public/tailwind.css -o ./public/demo.css --minify",
+        "build:docs": "node scripts/build_docs.mjs --site docs build/docs-site"
     },
     "devDependencies": {
         "@tailwindcss/cli": "4.1.16",
