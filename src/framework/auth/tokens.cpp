@@ -16,7 +16,7 @@
 namespace APP_NAMESPACE {
 namespace {
 
-constexpr auto token_issuer = "app-template";
+constexpr auto token_issuer = "drakoforge";
 
 struct GlazeTraits {
     using value_type = glz::generic_i64;

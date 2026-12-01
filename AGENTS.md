@@ -14,7 +14,7 @@ Before adding, removing, or changing a framework API or its caller-visible contr
 - Use `Auth()` for a route that requires a valid JWT. Use `Auth<Role::admin>()` or `Auth<Role::member, Role::admin>()` to require one of the listed roles. Read the verified username with `get_current_username(*request)`.
 - Define app settings, defaults, and field validation in `src/app/config.h`. Use public members on a plain config struct and call `load_config<Config>(root)` at startup. Use the framework's `ServerConfig` for shared server settings and defaults. The member names supply the JSON keys and environment variable names. See the [configuration guide](docs/12_Configuration.md).
 - Keep business rules, transaction orchestration, upstream clients, and service types in `src/app/services/`. Keep domain DAOs and SQL in `src/app/dao/`, and put persisted entities and their query result types together in the entity headers under `src/app/dao/records/`. Define HTTP-only payloads in `src/app/server/dto/`.
-- `src/framework/` holds reusable database, CRUD, HTTP, JWT, storage, and support code. The `template_core` target builds this layer independently. Framework code must not include app headers.
+- `src/framework/` holds reusable database, CRUD, HTTP, JWT, storage, and support code. The `drakoforge_core` target builds this layer independently. Framework code must not include app headers.
 - Include `framework/db/base_dao.h` to define a DAO. Its implementation headers are private to the framework.
 - Keep each C++ header beside its implementation and use paths relative to `src/` when including headers from another directory.
 - `views/` holds Drogon CSP templates compiled by Xmake. `public/` holds JavaScript, Tailwind source (`tailwind.css`), generated stylesheet (`demo.css`), and runtime uploads. `tests/` contains the Catch2 suite.
@@ -29,7 +29,7 @@ Run commands from the project root with Xmake and a C++26 compiler and standard 
 - `xmake` resolves dependencies and builds the server. First-time dependency resolution requires network access or a populated Xmake cache.
 - Builds format C++ files in `src/` and `tests/` before compiling, including the automatic build in `xmake run app_server`. Install `clang-format` on `PATH` or use Xcode's formatter on macOS. Run `xmake build format_cpp` for a format-only pass.
 - Builds refresh `build/compile_commands.json` for the active configuration. The repo's `.clangd` points to that directory.
-- `xmake build template_core` builds the shared library by itself.
+- `xmake build drakoforge_core` builds the framework library by itself.
 - `xmake run app_server` starts the server at `http://127.0.0.1:8080` with the default `config.json`. The shipped config sets the local demo credentials with `test_user` and `test_password`. When both are omitted, the server generates demo credentials on first launch and prints them. Startup applies configured credentials to the demo account in `.local/`. Use the shipped credentials only for local testing.
 - After editing the page or Tailwind source, run `npm ci` and `npm run build:css`. Commit the regenerated `public/demo.css`.
 

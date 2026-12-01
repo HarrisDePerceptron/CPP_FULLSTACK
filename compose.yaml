@@ -1,6 +1,6 @@
 services:
   app:
-    image: ${APP_IMAGE:-cpp-fullstack:local}
+    image: ${APP_IMAGE:-drakoforge:local}
     build:
       context: .
     ports:

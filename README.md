@@ -1,6 +1,8 @@
-# App Template
+# Drako Forge
 
 A C++26 web application starter built with Drogon and Xmake.
+
+[Online documentation](https://harrisdeperceptron.github.io/DrakoForge/)
 
 ## Getting started
 

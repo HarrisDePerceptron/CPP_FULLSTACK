@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 work_dir=$(mktemp -d)
-export APP_IMAGE=${APP_IMAGE:-cpp-fullstack:local}
+export APP_IMAGE=${APP_IMAGE:-drakoforge:local}
 export APP_HOST_PORT=0
 APP_JWT_SECRET=$(openssl rand -hex 32)
 export APP_JWT_SECRET
@@ -51,7 +51,7 @@ http=(curl --fail --silent --show-error --max-time 10)
 "${http[@]}" "$base_url/docs" -o "$work_dir/docs"
 grep -q '<title>' "$work_dir/docs"
 "${http[@]}" "$base_url/docs/testing" -o "$work_dir/testing-docs"
-grep -q '<title>Testing · App Template</title>' "$work_dir/testing-docs"
+grep -q '<title>Testing · Drako Forge</title>' "$work_dir/testing-docs"
 "${http[@]}" "$base_url/social/login" -o "$work_dir/login"
 grep -q '/public/demo.css' "$work_dir/login"
 for asset in demo.css theme.js social.js todos.js; do

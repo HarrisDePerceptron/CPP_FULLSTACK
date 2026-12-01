@@ -2065,7 +2065,7 @@ TEST_CASE("Glaze JWT serialization and verification preserve signed claims",
     const auto verified = Tokens(key, 1800s).verify(token);
     REQUIRE(verified);
     CHECK(verified->subject == "demo-user");
-    CHECK(verified->issuer == "app-template");
+    CHECK(verified->issuer == "drakoforge");
     REQUIRE(verified->issued_at);
     CHECK(verified->expires_at - *verified->issued_at == 1800s);
     CHECK(verified->header.at("alg").get<std::string>() == "HS256");
@@ -2093,7 +2093,14 @@ TEST_CASE(
         "eyJpc3MiOiJhcHAtdGVtcGxhdGUiLCJzdWIiOiJsZWdhY3ktdXNlciIsImV4cCI6"
         "NDEwMjQ0NDgwMCwidGVuYW50X2lkIjoiZml4dHVyZSJ9."
         "gI68uq4ZB5g37sXO0_ir6DVcfC-CY6dfojAk4FWse6g";
-    const auto verified = tokens.verify(legacy);
+    constexpr auto legacy_claims =
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InRlc3QifQ."
+        "eyJpc3MiOiJkcmFrb2ZvcmdlIiwic3ViIjoibGVnYWN5LXVzZXIiLCJleHAiOjQx"
+        "MDI0NDQ4MDAsInRlbmFudF9pZCI6ImZpeHR1cmUifQ."
+        "kIA23ly6dUfcau71e332RoCwOTUl7tYcJuwIEmhbHbk";
+    CHECK_FALSE(tokens.verify(legacy));
+
+    const auto verified = tokens.verify(legacy_claims);
     REQUIRE(verified);
     CHECK(verified->subject == "legacy-user");
     CHECK_FALSE(verified->issued_at);
@@ -2103,14 +2110,14 @@ TEST_CASE(
 
     constexpr auto scalar_roles =
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InRlc3QifQ."
-        "eyJpc3MiOiJhcHAtdGVtcGxhdGUiLCJzdWIiOiJsZWdhY3ktdXNlciIsImV4cCI6"
-        "NDEwMjQ0NDgwMCwidGVuYW50X2lkIjoiZml4dHVyZSIsInJvbGVzIjoiYWRtaW4ifQ."
-        "0S3zNpPm9LxAHBWnSniS2b9ucyyMf2LgXJTUIADhwoM";
+        "eyJpc3MiOiJkcmFrb2ZvcmdlIiwic3ViIjoibGVnYWN5LXVzZXIiLCJleHAiOjQx"
+        "MDI0NDQ4MDAsInRlbmFudF9pZCI6ImZpeHR1cmUiLCJyb2xlcyI6ImFkbWluIn0."
+        "q057xfdfVyIPD57Ub8vi-IFNCEz47qaRTfYoQtofpB8";
     constexpr auto numeric_role =
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InRlc3QifQ."
-        "eyJpc3MiOiJhcHAtdGVtcGxhdGUiLCJzdWIiOiJsZWdhY3ktdXNlciIsImV4cCI6"
-        "NDEwMjQ0NDgwMCwidGVuYW50X2lkIjoiZml4dHVyZSIsInJvbGVzIjpbNDJdfQ."
-        "9ofjlFjQ69iszFv4EvvHiUP9NzE-X-iLAYKg6YvHY1w";
+        "eyJpc3MiOiJkcmFrb2ZvcmdlIiwic3ViIjoibGVnYWN5LXVzZXIiLCJleHAiOjQx"
+        "MDI0NDQ4MDAsInRlbmFudF9pZCI6ImZpeHR1cmUiLCJyb2xlcyI6WzQyXX0."
+        "jDmKyRQ4Cm_tNLx1XyZFTVmZq9BKZEYcbmsZSbkTgUg";
     CHECK_FALSE(tokens.verify(scalar_roles));
     CHECK_FALSE(tokens.verify(numeric_role));
 }

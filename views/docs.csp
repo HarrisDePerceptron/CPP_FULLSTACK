@@ -33,7 +33,7 @@ const auto render_outline = [&] {
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>[[chapter_title]] · App Template</title>
+    <title>[[chapter_title]] · Drako Forge</title>
     <script src="[[public_url_prefix]]theme.js"></script>
     <link rel="stylesheet" href="[[public_url_prefix]]demo.css">
 </head>
@@ -41,7 +41,7 @@ const auto render_outline = [&] {
     <a class="docs-skip" href="#main-content">Skip to content</a>
     <header class="docs-header">
         <div class="docs-header-inner">
-            <a class="docs-brand" href="/docs">App Template <span>Docs</span></a>
+            <a class="docs-brand" href="/docs">Drako Forge <span>Docs</span></a>
             <div class="docs-header-actions">
                 <a href="/" class="feed-text-action">Demo</a>
                 <button type="button" role="switch" aria-checked="true" class="theme-switch" data-theme-switch hidden>

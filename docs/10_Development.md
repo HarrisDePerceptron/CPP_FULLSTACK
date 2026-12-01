@@ -56,7 +56,10 @@ C++ and Tailwind writes its generated CSS back to the checkout with your UID
 and GID. Development has its own SQLite and upload volumes. Set
 `APP_JWT_SECRET` in the ignored `.env` file to keep sessions across rebuilds.
 Use `docker compose -f compose.dev.yaml down` to stop development and keep its
-data and build caches.
+data and build caches. If you already have development volumes from before
+the rename, find the previous project with `docker compose ls --all` and
+pass `-p <previous-project>` to each development Compose command to reuse
+those volumes.
 
 ## Run the container image
 
@@ -68,7 +71,7 @@ Container Registry image. Use a recent Docker Engine with Buildx and Compose v2.
 docker compose up --build --wait
 
 # Or run the published image matching your machine.
-export APP_IMAGE=ghcr.io/harrisdeperceptron/cpp_fullstack:main
+export APP_IMAGE=ghcr.io/harrisdeperceptron/drakoforge:main
 docker compose pull
 docker compose up --no-build --wait
 ```
@@ -94,7 +97,7 @@ GitHub Actions builds and tests on native Linux AMD64 and ARM64. Pull requests
 run the checks. Passing pushes to `main` and release tags such as `v1.0.0`
 publish to GitHub Container Registry. Each publish lists the multi-platform
 digest in the workflow summary. To pin a version or roll back, set `APP_IMAGE`
-to `ghcr.io/harrisdeperceptron/cpp_fullstack@sha256:<digest>`, then rerun the
+to `ghcr.io/harrisdeperceptron/drakoforge@sha256:<digest>`, then rerun the
 pull and start commands. Restore a compatible backup if a newer image changed
 the database schema.
 
@@ -108,8 +111,8 @@ uses `curl`, `jq`, and `openssl`.
 
 ```sh
 docker buildx build --target test --output type=cacheonly .
-APP_IMAGE=cpp-fullstack:local docker compose build
-APP_IMAGE=cpp-fullstack:local bash scripts/smoke_container.sh
+APP_IMAGE=drakoforge:local docker compose build
+APP_IMAGE=drakoforge:local bash scripts/smoke_container.sh
 ```
 
 When changing C++ dependencies, regenerate the Xmake lock on both Linux

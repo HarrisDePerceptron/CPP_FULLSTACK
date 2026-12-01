@@ -45,7 +45,7 @@ ARG DEV_UID=1000
 ARG DEV_GID=1000
 COPY --from=node-tools /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-tools /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
-COPY scripts/dev.mjs /usr/local/lib/cpp-fullstack/dev.mjs
+COPY scripts/dev.mjs /usr/local/lib/drakoforge/dev.mjs
 RUN test "${DEV_UID}" -gt 0 \
     && (getent group "${DEV_GID}" >/dev/null || groupadd -g "${DEV_GID}" dev) \
     && (getent passwd "${DEV_UID}" >/dev/null \
@@ -55,7 +55,7 @@ RUN test "${DEV_UID}" -gt 0 \
         /dev-home /dev-state /work/build /work/.xmake /work/node_modules /work/public/uploads
 ENV HOME=/dev-home XMAKE_ROOT=n
 USER ${DEV_UID}:${DEV_GID}
-ENTRYPOINT ["node", "/usr/local/lib/cpp-fullstack/dev.mjs"]
+ENTRYPOINT ["node", "/usr/local/lib/drakoforge/dev.mjs"]
 
 FROM toolchain AS dependencies
 COPY xmake.lua xmake-requires.lock ./
