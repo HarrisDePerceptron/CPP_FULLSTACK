@@ -31,7 +31,7 @@ function renderPage(chapters, index, basePath, escapeHtml) {
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>${title} · App Template</title>
+    <title>${title} · Drako Forge</title>
     <script src="${home}assets/theme.js"></script>
     <link rel="stylesheet" href="${home}assets/demo.css">
 </head>
@@ -39,7 +39,7 @@ function renderPage(chapters, index, basePath, escapeHtml) {
     <a class="docs-skip" href="#main-content">Skip to content</a>
     <header class="docs-header">
         <div class="docs-header-inner">
-            <a class="docs-brand" href="${home}">App Template <span>Docs</span></a>
+            <a class="docs-brand" href="${home}">Drako Forge <span>Docs</span></a>
             <div class="docs-header-actions">
                 <button type="button" role="switch" aria-checked="true" class="theme-switch" data-theme-switch hidden>
                     <span class="theme-track" aria-hidden="true"></span>

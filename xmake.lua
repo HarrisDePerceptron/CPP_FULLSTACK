@@ -1,4 +1,4 @@
-set_project("app_template")
+set_project("drakoforge")
 set_languages("cxx26")
 add_rules("mode.debug", "mode.release")
 add_rules("plugin.compile_commands.autoupdate", { outputdir = "build", lsp = "clangd" })
@@ -74,7 +74,7 @@ on_build(function()
 end)
 target_end()
 
-target("template_core")
+target("drakoforge_core")
 on_config(function(target)
 	local name = get_config("app_namespace")
 	assert(
@@ -97,7 +97,7 @@ add_packages("drogon", "glaze", "jwt-cpp", "libsodium", "magic_enum", { public =
 target("app_core")
 set_kind("static")
 add_files("src/app/**.cpp")
-add_deps("template_core", { public = true })
+add_deps("drakoforge_core", { public = true })
 add_deps("format_cpp")
 if has_config("docs") then
 	add_defines("APP_INCLUDE_DOCS")

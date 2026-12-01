@@ -1,5 +1,5 @@
 {
-    "name": "app-template-assets",
+    "name": "drakoforge-assets",
     "private": true,
     "scripts": {
         "build:css": "tailwindcss -i ./public/tailwind.css -o ./public/demo.css --minify",

@@ -19,7 +19,7 @@ const npm_stamp = 'node_modules/.dev-manifests';
 const arch = { arm64: 'arm64', x64: 'x86_64' }[process.arch];
 if (!arch) throw new Error(`Unsupported development architecture: ${process.arch}`);
 
-const binaries = mkdtempSync(join(tmpdir(), 'cpp-fullstack-dev-'));
+const binaries = mkdtempSync(join(tmpdir(), 'drakoforge-dev-'));
 const children = new Set();
 let stopping = false;
 let configured;

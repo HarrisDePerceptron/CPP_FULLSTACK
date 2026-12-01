@@ -1,6 +1,6 @@
 # Introduction
 
-App Template is a C++26 web application starter built on Drogon. It gives you
+Drako Forge is a C++26 web application starter built on Drogon. It gives you
 the pieces to take an HTTP request from a typed route through your application
 logic to SQLite and return a paginated JSON response.
 
