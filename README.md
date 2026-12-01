@@ -157,7 +157,7 @@ TEST_CASE("GET /api/books returns the seeded book", "[e2e][books]") {
 ```
 
 Run the Books case with `xmake run app_e2e_tests '[books]'`. See the
-[Testing guide](docs/10_Testing.md) for where to add tests and how CI runs them.
+[Testing guide](docs/11_Testing.md) for where to add tests and how CI runs them.
 
 ## Project layout
 
@@ -171,4 +171,4 @@ Run the Books case with `xmake run app_e2e_tests '[books]'`. See the
 | `tests/` | Catch2 tests |
 | `docs/` | Sources for the built-in guide at `/docs` |
 
-See the [full guide](docs/1_Getting_Started.md) for configuration and framework examples, and the [development guide](docs/9_Development.md) for Docker and release commands.
+See the [full guide](docs/1_Getting_Started.md) for configuration and framework examples, and the [development guide](docs/10_Development.md) for Docker and release commands.
