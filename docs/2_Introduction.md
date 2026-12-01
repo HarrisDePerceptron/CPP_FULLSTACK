@@ -1,12 +1,27 @@
 # Introduction
 
-Build the App Template, make your first request, and find the code you’ll change when you add a feature.
+App Template is a C++26 web application starter built on Drogon. It gives you
+the pieces to take an HTTP request from a typed route through your application
+logic to SQLite and return a paginated JSON response.
+
+## Framework features
+
+- Register coroutine handlers, bind service dependencies, and group routes under a shared prefix. [Routing](/docs/routing)
+- Query SQLite with typed DAOs and generate CRUD endpoints from records. [Database & DAOs](/docs/database-and-daos) · [CRUD](/docs/crud)
+- Protect routes with JWT authentication, role checks, and custom middleware. [Auth & Middleware](/docs/auth-and-middleware)
+- Initialize services in an async startup callback and load settings from JSON or environment variables. [Application Structure](/docs/application-structure#section-startup) · [Configuration](/docs/configuration)
 
 ## Prerequisites
 
-Install [Xmake](https://xmake.io/guide/quick-start.html#installation), a C++26 toolchain and standard library with `std::println` support, and `clang-format`. Xmake can also use Xcode’s formatter on macOS. A first build needs access to the Xmake package repositories or a populated package cache.
+For a native build, install the following tools.
 
-The default build includes these docs. Install Node.js and npm to render the Markdown at build time.
+- [Xmake](https://xmake.io/guide/quick-start.html#installation)
+- A C++26 compiler and standard library with `std::println` support
+- `clang-format` or Xcode’s formatter on macOS
+- Node.js and npm for the default build, which embeds these docs
+
+The first build needs access to the Xmake package repositories or a populated
+package cache. For container setup, see [Develop with Docker](/docs/development#section-develop-with-docker).
 
 ## Build and run
 
